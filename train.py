@@ -75,7 +75,21 @@ class Jitter(Dataset):
         theta = image.new_tensor([[cos, -sin, shift_x], [sin, cos, shift_y]]).unsqueeze(0)
         grid = F.affine_grid(theta, (1, 1, image.shape[1], image.shape[2]), align_corners=False)
         image = F.grid_sample(image.unsqueeze(0), grid, align_corners=False, padding_mode="zeros")
-        return self._photo(image.squeeze(0)), label
+        image = self._photo(image.squeeze(0))
+        return self._gap(image), label
+
+    def _gap(self, image):
+        """Дырка в штрихе. Так учат рукописный текст: буква читается, даже если кусок чернил пропал."""
+        if random.random() > 0.5:
+            return image
+        _, height, width = image.shape
+        gap_h = random.randint(max(2, height // 10), max(3, height // 4))
+        gap_w = random.randint(max(2, width // 10), max(3, width // 4))
+        y0 = random.randint(0, height - gap_h)
+        x0 = random.randint(0, width - gap_w)
+        image = image.clone()
+        image[:, y0 : y0 + gap_h, x0 : x0 + gap_w] = 0
+        return image
 
 
 def make_loader(split, batch_size, shuffle):

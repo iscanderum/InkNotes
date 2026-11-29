@@ -36,13 +36,33 @@ def set_seed(seed):
 
 
 class Jitter(Dataset):
-    """Лёгкий сдвиг, поворот и масштаб. Класс тот же, почерк чуть другой."""
+    """Сдвиг и поворот плюс порча снимка.
+
+    Порча взята по смыслу из обучения oemer: контраст, мыло, крупные
+    пиксели и грубые ступени яркости. Так сеть видит плохую фотографию,
+    а не только чистый рисунок. Код свой.
+    """
 
     def __init__(self, base):
         self.base = base
 
     def __len__(self):
         return len(self.base)
+
+    def _photo(self, image):
+        contrast = random.uniform(0.55, 1.35)
+        image = (image * contrast).clamp(0, 1)
+        kind = random.randrange(4)
+        if kind == 1:
+            image = F.avg_pool2d(image.unsqueeze(0), 3, stride=1, padding=1).squeeze(0)
+        elif kind == 2:
+            small = max(16, int(image.shape[-1] * random.uniform(0.45, 0.75)))
+            tiny = F.interpolate(image.unsqueeze(0), size=small, mode="bilinear", align_corners=False)
+            image = F.interpolate(tiny, size=image.shape[-1], mode="nearest").squeeze(0)
+        elif kind == 3:
+            levels = random.choice((6, 8, 12))
+            image = (image * levels).round().clamp(0, levels) / levels
+        return image
 
     def __getitem__(self, index):
         image, label = self.base[index]
@@ -55,7 +75,7 @@ class Jitter(Dataset):
         theta = image.new_tensor([[cos, -sin, shift_x], [sin, cos, shift_y]]).unsqueeze(0)
         grid = F.affine_grid(theta, (1, 1, image.shape[1], image.shape[2]), align_corners=False)
         image = F.grid_sample(image.unsqueeze(0), grid, align_corners=False, padding_mode="zeros")
-        return image.squeeze(0), label
+        return self._photo(image.squeeze(0)), label
 
 
 def make_loader(split, batch_size, shuffle):

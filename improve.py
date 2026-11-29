@@ -104,7 +104,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=4, help="сколько раз пересмотреть свои ошибки")
     parser.add_argument("--epochs", type=int, default=4, help="эпох в каждом круге")
     parser.add_argument("--copies", type=int, default=3, help="сколько лишних раз брать каждую ошибку")
-    parser.add_argument("--lr", type=float, default=5e-4)
+    parser.add_argument("--lr", type=float, default=1e-4)
     args = parser.parse_args()
 
     set_seed(SEED)
@@ -118,9 +118,12 @@ def main():
     print(f"Картинок: {len(plain)}")
 
     criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
+    lr = args.lr
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
     mistake_indices = saved_indices(plain)
     stalled = 0
+    print(f"Шаг обучения: {lr:.1e}")
 
     for round_no in range(1, args.rounds + 1):
         review = Jitter(Review(plain, mistake_indices, args.copies if mistake_indices else 0))
@@ -145,6 +148,7 @@ def main():
             if val_acc > best:
                 best = val_acc
                 stalled = 0
+                best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
                 CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
                 torch.save(
                     {
@@ -159,6 +163,10 @@ def main():
                 )
             else:
                 stalled += 1
+                model.load_state_dict(best_state)
+                lr = max(lr * 0.5, 1e-5)
+                optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+                print(f"  проверка не выросла, вернул лучшие веса, шаг {lr:.1e}", flush=True)
         found = find_mistakes(model, plain, device)
         mistake_indices = [item["index"] for item in found]
         save_mistakes(found, round_no)

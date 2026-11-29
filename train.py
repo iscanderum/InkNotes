@@ -4,6 +4,7 @@
 """
 
 import argparse
+import json
 import random
 import sys
 from pathlib import Path
@@ -16,6 +17,8 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from config import CHECKPOINT_DIR, CHECKPOINT_PATH, CLASS_SLUGS, IMAGE_SIZE, SEED
+
+LIVE_PATH = CHECKPOINT_DIR / "live.json"
 # Та же матрица, что в evaluate.py. Здесь она смотрит только проверочную часть, не тест.
 from evaluate import collect_confusion, overall_accuracy
 from images import NoteFolder, require_images
@@ -71,6 +74,7 @@ def main():
     parser.add_argument("--epochs", type=int, default=10, help="сколько раз пройти по обучающим картинкам")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=1e-3, help="размер шага Adam")
+    parser.add_argument("--resume", action="store_true", help="продолжить с checkpoints/note_cnn.pt")
     args = parser.parse_args()
 
     set_seed(SEED)
@@ -83,6 +87,10 @@ def main():
     print(f"Обучение: {n_train} картинок, проверка: {n_val}")
 
     model = NoteCNN().to(device)
+    if args.resume and CHECKPOINT_PATH.is_file():
+        previous = torch.load(CHECKPOINT_PATH, map_location=device, weights_only=False)
+        model.load_state_dict(previous["state_dict"])
+        print(f"Продолжаю с эпохи {previous.get('epoch')}, проверка тогда была {previous.get('val_accuracy', 0):.1%}")
     params = sum(p.numel() for p in model.parameters())
     print(f"Параметров: {params}")
     criterion = nn.CrossEntropyLoss()
@@ -91,6 +99,26 @@ def main():
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     best = -1.0
     best_epoch = 0
+    history = []
+
+    def publish(running):
+        LIVE_PATH.write_text(
+            json.dumps(
+                {
+                    "running": running,
+                    "epochs": args.epochs,
+                    "best_val": best,
+                    "best_epoch": best_epoch,
+                    "history": history,
+                    "classes": len(CLASS_SLUGS),
+                    "train_images": n_train,
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+    publish(True)
     for epoch in range(1, args.epochs + 1):
         loss, train_acc = train_one_epoch(model, train_loader, criterion, optimizer, device)
         matrix = collect_confusion(model, val_loader, device, len(CLASS_SLUGS))
@@ -98,6 +126,10 @@ def main():
         val_acc = correct / total
         # «обучение» считается по ходу эпохи, пока веса ещё меняются, поэтому
         # эта доля иногда ниже проверки. Проверка — уже на готовых весах.
+        history.append(
+            {"epoch": epoch, "loss": round(loss, 4), "train_acc": train_acc, "val_acc": val_acc}
+        )
+        publish(True)
         print(
             f"Эпоха {epoch:2d}/{args.epochs}  "
             f"потеря {loss:.3f}  обучение {train_acc:.1%}  проверка {val_acc:.1%}"
@@ -119,6 +151,7 @@ def main():
                 CHECKPOINT_PATH,
             )
 
+    publish(False)
     print(f"Лучшая проверка: {best:.1%} на эпохе {best_epoch}")
     print(f"Веса: {CHECKPOINT_PATH}")
     print("Тест здесь не считаем — его печатает python evaluate.py")

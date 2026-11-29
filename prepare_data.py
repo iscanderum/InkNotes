@@ -253,6 +253,10 @@ def main():
     # Плохие сканы из открытых наборов. Тестовых музыкантов это не касается.
     from ugly_data import add_ugly
     add_ugly(force=force)
+    from garbage import add_garbage
+    add_garbage(force=force)
+    from music_school import add_school
+    add_school(force=force)
 
 
 if __name__ == "__main__":

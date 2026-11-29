@@ -1,4 +1,4 @@
-"""Маленькая свёрточная сеть: картинка 40×40 -> оценка каждого класса.
+"""Маленькая свёрточная сеть: картинка знака -> оценка каждого класса.
 
 Логит — сырое число до превращения в вероятность. Чем оно больше, тем класс вероятнее.
 """
@@ -20,13 +20,13 @@ class NoteCNN(nn.Module):
         if IMAGE_SIZE % 4 != 0:
             raise ValueError("IMAGE_SIZE должен делиться на 4: два раза уменьшаем картинку вдвое")
         self.features = nn.Sequential(
-            # padding=1 сохраняет ширину: 40x40 остаётся 40x40.
+            # padding=1 сохраняет ширину, пулинг уменьшает её вдвое.
             nn.Conv2d(1, 8, kernel_size=3, padding=1),
             nn.ReLU(),
-            nn.MaxPool2d(2),  # 20x20
+            nn.MaxPool2d(2),
             nn.Conv2d(8, 16, kernel_size=3, padding=1),
             nn.ReLU(),
-            nn.MaxPool2d(2),  # 10x10
+            nn.MaxPool2d(2),
         )
         flat = 16 * (IMAGE_SIZE // 4) * (IMAGE_SIZE // 4)
         self.classifier = nn.Sequential(

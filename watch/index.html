@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>InkNotes — ход обучения</title>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      margin: 0;
+      background: #f3efe6;
+      color: #1d1a16;
+      font-family: "Iowan Old Style", Palatino, Georgia, serif;
+    }
+    main { max-width: 880px; margin: 0 auto; padding: 28px 18px 64px; }
+    h1 { font-size: 2rem; font-weight: 600; margin: 0 0 6px; }
+    p { line-height: 1.45; }
+    .muted { color: #5e584e; }
+    .status {
+      display: inline-block;
+      margin: 12px 0 18px;
+      padding: 6px 10px;
+      border: 1px solid #1d1a16;
+      background: #fffdf8;
+    }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    .card { background: #fffdf8; border: 1px solid #d9d0c1; padding: 12px 14px; }
+    .card b { display: block; font-size: 1.6rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 18px; background: #fffdf8; }
+    th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #e6dfd2; }
+    th:first-child, td:first-child { text-align: left; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .row img { width: 96px; height: 96px; background: white; border: 1px solid #d9d0c1; image-rendering: pixelated; }
+    figcaption { font-size: 0.85rem; color: #5e584e; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>InkNotes учится</h1>
+    <p class="muted">Узкая задача: узнать рукописный знак. Октава — положение на стане, не отдельный класс. Такт на картинке не должен сбивать ответ.</p>
+    <div class="status" id="status">Жду журнал обучения…</div>
+    <div class="cards" id="cards"></div>
+    <table>
+      <thead>
+        <tr><th>Эпоха</th><th>Потеря</th><th>Обучение</th><th>Проверка</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="row" id="pics"></div>
+    <p class="muted" id="note"></p>
+  </main>
+  <script>
+    function pct(value) {
+      if (value === undefined || value === null || Number.isNaN(value)) return "—";
+      return (value * 100).toFixed(1) + "%";
+    }
+    function card(title, value) {
+      return "<div class='card'><span>" + title + "</span><b>" + value + "</b></div>";
+    }
+    async function tick() {
+      let data = null;
+      try {
+        const response = await fetch("live.json?ts=" + Date.now());
+        if (response.ok) data = await response.json();
+      } catch (error) {
+        data = null;
+      }
+      const status = document.getElementById("status");
+      if (!data) {
+        status.textContent = "Журнала пока нет. Запустите python train.py — цифры появятся здесь.";
+        return;
+      }
+      status.textContent = data.running
+        ? "Сейчас идёт обучение. Страница обновляется сама."
+        : "Проход закончен. Ниже лучшая проверка и каждая эпоха.";
+      const last = (data.history || []).at(-1) || {};
+      document.getElementById("cards").innerHTML = [
+        card("Лучшая проверка", pct(data.best_val)),
+        card("Сейчас", pct(last.val_acc)),
+        card("Потеря", last.loss === undefined ? "—" : last.loss.toFixed(3)),
+        card("Картинок", data.train_images || "—"),
+        card("Чистый тест", pct(data.test_acc)),
+        card("Тест на стане", pct(data.staff_acc)),
+      ].join("");
+      document.getElementById("rows").innerHTML = (data.history || []).map(function (row) {
+        return "<tr><td>" + row.epoch + "</td><td>" + row.loss.toFixed(3) + "</td><td>"
+          + pct(row.train_acc) + "</td><td>" + pct(row.val_acc) + "</td></tr>";
+      }).join("");
+      document.getElementById("pics").innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(function (index) {
+        return "<figure><img alt='рукописный знак на стане' src='sample/" + index + ".png' /></figure>";
+      }).join("");
+      document.getElementById("note").textContent = data.note || "";
+    }
+    tick();
+    setInterval(tick, 2000);
+  </script>
+</body>
+</html>

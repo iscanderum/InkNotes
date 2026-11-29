@@ -9,18 +9,43 @@ IMAGE_DIR = DATA_DIR / "images"
 CHECKPOINT_DIR = ROOT / "checkpoints"
 CHECKPOINT_PATH = CHECKPOINT_DIR / "note_cnn.pt"
 
-# 40, а не 28: у восьмой ноты должен поместиться флажок.
-IMAGE_SIZE = 40
+# 64, чтобы на картинке поместились стан, добавочные линейки и сам знак.
+IMAGE_SIZE = 64
 SEED = 42
 
 # Короткое имя папки, метка в файле HOMUS, название по-русски.
+# Узкий алфавит рукописной грамоты: длительности, паузы, ключи, знаки, такт.
+# Октава в класс не входит: та же четверть на любой линейке — всё ещё четверть.
 CLASSES = [
     ("whole", "Whole-Note", "целая нота"),
     ("half", "Half-Note", "половинная нота"),
     ("quarter", "Quarter-Note", "четвертная нота"),
     ("eighth", "Eighth-Note", "восьмая нота"),
+    ("sixteenth", "Sixteenth-Note", "шестнадцатая нота"),
     ("quarter_rest", "Quarter-Rest", "четвертная пауза"),
+    ("eighth_rest", "Eighth-Rest", "восьмая пауза"),
+    ("g_clef", "G-Clef", "скрипичный ключ"),
+    ("f_clef", "F-Clef", "басовый ключ"),
+    ("sharp", "Sharp", "диез"),
+    ("flat", "Flat", "бемоль"),
+    ("natural", "Natural", "бекар"),
+    ("barline", "Barline", "тактовая черта"),
+    ("dot", "Dot", "точка"),
 ]
+# Эти знаки можно сдвигать по вертикали: смысл длительности не меняется.
+SHIFT_SLUGS = {
+    "whole",
+    "half",
+    "quarter",
+    "eighth",
+    "sixteenth",
+    "quarter_rest",
+    "eighth_rest",
+    "sharp",
+    "flat",
+    "natural",
+    "dot",
+}
 
 CLASS_SLUGS = [item[0] for item in CLASSES]
 HOMUS_TO_SLUG = {item[1]: item[0] for item in CLASSES}

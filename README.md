@@ -69,8 +69,8 @@
 ```bash
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install torch --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
+pip install torch --index-url https://download.pytorch.org/whl/cu124 --force-reinstall
 python prepare_data.py
 python train.py --resume
 python evaluate.py

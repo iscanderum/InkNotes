@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from config import CLASS_SLUGS, HOMUS_TO_SLUG, IMAGE_DIR, IMAGE_SIZE, RAW_DIR, SEED, SHIFT_SLUGS, SLUG_TO_RU
 from prepare_data import find_dataset_root, parse_strokes, render_strokes
@@ -146,6 +146,49 @@ def build_staff_views(rng):
             dest.parent.mkdir(parents=True, exist_ok=True)
             placed.save(dest)
             made[bucket] += 1
+    return made
+
+
+# На стане сеть чаще путает эти три знака. Их бледных копий кладём больше.
+WEAK_ON_STAFF = {"eighth", "sharp", "dot"}
+
+
+def fade_ink(image, rng):
+    """Бледная копия плохого скана. Форма остаётся, чернила становятся серыми."""
+    arr = np.array(image.convert("L")).astype(np.float32)
+    lift = float(rng.integers(48, 92))
+    arr = arr + (255.0 - arr) * (lift / 255.0)
+    pale = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "L")
+    return pale.filter(ImageFilter.GaussianBlur(radius=0.45))
+
+
+def add_pale():
+    """Учебные рукописные знаки ещё раз, бледнее. Тест чужих музыкантов не трогаем."""
+    rng = np.random.default_rng(SEED + 11)
+    made = 0
+    for slug in CLASS_SLUGS:
+        folder = IMAGE_DIR / "train" / slug
+        if not folder.is_dir():
+            continue
+        sources = [
+            path
+            for path in sorted(folder.glob("*.png"))
+            if not path.name.startswith(("pale_", "bad_", "garbage_", "filth_"))
+        ]
+        copies = 2 if slug in WEAK_ON_STAFF else 1
+        for path in sources:
+            symbol = Image.open(path).convert("L")
+            for copy in range(copies):
+                dest = folder / f"pale_{path.stem}_{copy}.png"
+                if dest.exists():
+                    continue
+                if path.name.startswith("staff_"):
+                    placed = symbol
+                else:
+                    placed = on_staff(symbol, rng, shift=slug in SHIFT_SLUGS)
+                fade_ink(placed, rng).save(dest)
+                made += 1
+    print(f"Бледных учебных копий: {made}")
     return made
 
 

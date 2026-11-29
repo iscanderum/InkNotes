@@ -131,6 +131,10 @@ def main():
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     best = -1.0
     best_epoch = 0
+    if args.resume and CHECKPOINT_PATH.is_file():
+        # Не затирать уже сохранённую проверку более слабой эпохой.
+        best = float(previous.get("val_accuracy", -1.0))
+        best_epoch = int(previous.get("epoch") or 0)
     history = []
 
     def publish(running):
@@ -152,7 +156,15 @@ def main():
 
     publish(True)
     for epoch in range(1, args.epochs + 1):
-        loss, train_acc = train_one_epoch(model, train_loader, criterion, optimizer, device)
+        print(f"Эпоха {epoch}/{args.epochs} считается...", flush=True)
+
+        def on_batch(batch_index, n_batches, run_loss, run_acc, seen, total):
+            if batch_index == 1 or batch_index % 40 == 0 or batch_index == n_batches:
+                print(f"    {seen}/{total}  потеря {run_loss:.3f}  обучение {run_acc:.1%}", flush=True)
+
+        loss, train_acc = train_one_epoch(
+            model, train_loader, criterion, optimizer, device, on_batch=on_batch
+        )
         matrix = collect_confusion(model, val_loader, device, len(CLASS_SLUGS))
         correct, total = overall_accuracy(matrix)
         val_acc = correct / total

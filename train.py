@@ -38,9 +38,11 @@ def set_seed(seed):
 class Jitter(Dataset):
     """Сдвиг и поворот плюс порча снимка.
 
-    Порча взята по смыслу из обучения oemer: контраст, мыло, крупные
-    пиксели и грубые ступени яркости. Так сеть видит плохую фотографию,
-    а не только чистый рисунок. Код свой.
+    Контраст, мыло, крупные пиксели и грубые ступени яркости — по смыслу
+    обучения oemer. Тень, смаз и зерно — по рецепту Camera-PrIMuS
+    (Кальво-Сарагоса и Рисо): так они портили страницу, чтобы она стала
+    похожа на снимок плохой камеры. На знаке 64×64 те же приёмы короче,
+    чем на целой странице. Код свой.
     """
 
     def __init__(self, base):
@@ -75,8 +77,35 @@ class Jitter(Dataset):
         theta = image.new_tensor([[cos, -sin, shift_x], [sin, cos, shift_y]]).unsqueeze(0)
         grid = F.affine_grid(theta, (1, 1, image.shape[1], image.shape[2]), align_corners=False)
         image = F.grid_sample(image.unsqueeze(0), grid, align_corners=False, padding_mode="zeros")
-        image = self._photo(image.squeeze(0))
+        image = self._camera(self._photo(image.squeeze(0)))
         return self._gap(image), label
+
+    def _camera(self, image):
+        """Тень, смаз и зерно. На странице Camera-PrIMuS это shade, motion-blur и noise."""
+        if random.random() < 0.5:
+            ramp = torch.linspace(random.uniform(0.55, 0.85), random.uniform(1.05, 1.3), image.shape[-1], device=image.device)
+            if random.random() < 0.5:
+                image = image * ramp.view(1, 1, -1)
+            else:
+                image = image * ramp.view(1, -1, 1)
+            image = image.clamp(0, 1)
+        if random.random() < 0.5:
+            length = random.choice((3, 5))
+            kernel = image.new_zeros(length, length)
+            if random.randrange(3) == 0:
+                for offset in range(length):
+                    kernel[offset, offset] = 1
+            elif random.randrange(2) == 0:
+                kernel[length // 2, :] = 1
+            else:
+                kernel[:, length // 2] = 1
+            kernel = kernel / kernel.sum()
+            blurred = F.conv2d(image.unsqueeze(0), kernel.view(1, 1, length, length), padding=length // 2)
+            image = blurred.squeeze(0).clamp(0, 1)
+        if random.random() < 0.5:
+            grain = torch.randn_like(image) * random.uniform(0.03, 0.08)
+            image = (image + grain).clamp(0, 1)
+        return image
 
     def _gap(self, image):
         """Дырка в штрихе. Так учат рукописный текст: буква читается, даже если кусок чернил пропал."""
@@ -140,6 +169,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=1e-3, help="размер шага Adam")
     parser.add_argument("--resume", action="store_true", help="продолжить с checkpoints/note_cnn.pt")
+    parser.add_argument("--save", type=Path, default=CHECKPOINT_PATH, help="куда писать веса")
+    parser.add_argument("--reset-best", action="store_true", help="не держаться за старую проверку")
     args = parser.parse_args()
 
     set_seed(SEED)
@@ -165,7 +196,7 @@ def main():
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     best = -1.0
     best_epoch = 0
-    if args.resume and CHECKPOINT_PATH.is_file():
+    if args.resume and CHECKPOINT_PATH.is_file() and not args.reset_best:
         # Не затирать уже сохранённую проверку более слабой эпохой.
         best = float(previous.get("val_accuracy", -1.0))
         best_epoch = int(previous.get("epoch") or 0)
@@ -227,12 +258,12 @@ def main():
                     "lr": args.lr,
                     "batch_size": args.batch_size,
                 },
-                CHECKPOINT_PATH,
+                args.save,
             )
 
     publish(False)
     print(f"Лучшая проверка: {best:.1%} на эпохе {best_epoch}")
-    print(f"Веса: {CHECKPOINT_PATH}")
+    print(f"Веса: {args.save}")
     print("Тест здесь не считаем — его печатает python evaluate.py")
 
 

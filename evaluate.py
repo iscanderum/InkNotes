@@ -35,8 +35,8 @@ def overall_accuracy(matrix):
 def report(matrix, classes):
     correct, total = overall_accuracy(matrix)
     accuracy = correct / total if total else 0.0
-    print(f"Тестовых картинок: {total}")
-    print(f"Точность на тесте: {accuracy:.1%} ({correct} из {total})")
+    print(f"Картинок: {total}")
+    print(f"Точность: {accuracy:.1%} ({correct} из {total})")
 
     recalls = []
     per_class = {}
@@ -69,12 +69,18 @@ def report(matrix, classes):
 
 
 def main():
-    require_images("test")
-    model, checkpoint, device = load_trained()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Точность на отложенных картинках")
+    parser.add_argument("--split", default="test", help="папка в data/images, по умолчанию test")
+    parser.add_argument("--checkpoint", default=None, help="файл весов, по умолчанию checkpoints/note_cnn.pt")
+    args = parser.parse_args()
+    require_images(args.split)
+    model, checkpoint, device = load_trained(args.checkpoint)
     classes = checkpoint.get("classes")
-    dataset = NoteFolder("test", classes=classes)
+    dataset = NoteFolder(args.split, classes=classes)
     if len(dataset) == 0:
-        raise SystemExit("Тестовая папка пуста. Запустите python prepare_data.py")
+        raise SystemExit(f"Папка {args.split} пуста.")
     loader = DataLoader(dataset, batch_size=64, shuffle=False, num_workers=0)
     if "val_accuracy" in checkpoint:
         print(
@@ -86,7 +92,10 @@ def main():
     stats["val_accuracy"] = checkpoint.get("val_accuracy")
     stats["epoch"] = checkpoint.get("epoch")
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
-    out = CHECKPOINT_DIR / "metrics.json"
+    name = "metrics" if args.split == "test" else f"metrics_{args.split}"
+    if args.checkpoint:
+        name += "_" + Path(args.checkpoint).stem
+    out = CHECKPOINT_DIR / f"{name}.json"
     out.write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Цифры сохранены: {out}")
 

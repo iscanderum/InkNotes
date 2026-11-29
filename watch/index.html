@@ -39,6 +39,9 @@
     <h1>InkNotes учится</h1>
     <p class="muted">Узкая задача: узнать рукописный знак. Октава — положение на стане, не отдельный класс. Такт на картинке не должен сбивать ответ.</p>
     <div class="status" id="status">Жду журнал обучения…</div>
+    <div id="track" style="height:10px;background:#e6dfd2;margin:0 0 16px">
+      <div id="fill" style="height:10px;width:0;background:#1d1a16"></div>
+    </div>
     <div class="cards" id="cards"></div>
     <table>
       <thead>
@@ -70,17 +73,28 @@
         status.textContent = "Журнала пока нет. Запустите python train.py — цифры появятся здесь.";
         return;
       }
-      status.textContent = data.running
-        ? "Сейчас идёт обучение. Страница обновляется сама."
-        : "Проход закончен. Ниже лучшая проверка и каждая эпоха.";
+      const seen = data.seen || 0;
+      const total = data.total || 0;
+      if (data.note) {
+        status.textContent = data.note;
+      } else {
+        status.textContent = data.running
+          ? "Сейчас идёт обучение. Страница обновляется сама."
+          : "Проход закончен. Ниже лучшая проверка и каждая эпоха.";
+      }
+      const fill = document.getElementById("fill");
+      fill.style.width = total ? Math.min(100, Math.round(100 * seen / total)) + "%" : "0";
       const last = (data.history || []).at(-1) || {};
+      const lossNow = data.batch_loss !== undefined && data.batch_loss !== null
+        ? data.batch_loss
+        : last.loss;
       document.getElementById("cards").innerHTML = [
         card("Лучшая проверка", pct(data.best_val)),
-        card("Сейчас", pct(last.val_acc)),
-        card("Потеря", last.loss === undefined ? "—" : last.loss.toFixed(3)),
-        card("Картинок", data.train_images || "—"),
+        card("Проверка эпохи", pct(last.val_acc)),
+        card("Потеря по пути", lossNow === undefined ? "—" : Number(lossNow).toFixed(3)),
+        card("Пройдено", total ? seen + " / " + total : (data.train_images || "—")),
+        card("Шаг", data.lr ? Number(data.lr).toExponential(0) : "—"),
         card("Чистый тест", pct(data.test_acc)),
-        card("Тест на стане", pct(data.staff_acc)),
       ].join("");
       document.getElementById("rows").innerHTML = (data.history || []).map(function (row) {
         return "<tr><td>" + row.epoch + "</td><td>" + row.loss.toFixed(3) + "</td><td>"

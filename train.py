@@ -76,12 +76,14 @@ def make_loader(split, batch_size, shuffle):
     ), len(dataset)
 
 
-def train_one_epoch(model, loader, criterion, optimizer, device):
+def train_one_epoch(model, loader, criterion, optimizer, device, on_batch=None):
     model.train()
     total_loss = 0.0
     correct = 0
     seen = 0
-    for images, labels in loader:
+    total = len(loader.dataset)
+    n_batches = len(loader)
+    for batch_index, (images, labels) in enumerate(loader, start=1):
         images = images.to(device)
         labels = labels.to(device)
         logits = model(images)
@@ -93,6 +95,8 @@ def train_one_epoch(model, loader, criterion, optimizer, device):
         total_loss += loss.item() * labels.size(0)
         correct += (logits.argmax(dim=1) == labels).sum().item()
         seen += labels.size(0)
+        if on_batch and (batch_index == 1 or batch_index % 10 == 0 or batch_index == n_batches):
+            on_batch(batch_index, n_batches, total_loss / seen, correct / seen, seen, total)
     return total_loss / seen, correct / seen
 
 

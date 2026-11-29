@@ -19,7 +19,7 @@ from torch.utils.data import DataLoader, Dataset
 from config import CHECKPOINT_DIR, CHECKPOINT_PATH, CLASS_SLUGS, DATA_DIR, IMAGE_SIZE, SEED
 from images import NoteFolder, require_images
 from model import NoteCNN
-from train import Jitter, make_loader, set_seed, train_one_epoch
+from train import LIVE_PATH, Jitter, make_loader, set_seed, train_one_epoch
 from evaluate import collect_confusion, overall_accuracy
 
 MISTAKE_PATH = DATA_DIR / "mistakes" / "list.json"
@@ -124,6 +124,23 @@ def main():
     mistake_indices = saved_indices(plain)
     stalled = 0
     print(f"Шаг обучения: {lr:.1e}")
+    state = {
+        "running": True,
+        "rounds": args.rounds,
+        "epochs": args.epochs,
+        "best_val": best if best >= 0 else None,
+        "lr": lr,
+        "history": [],
+        "classes": len(CLASS_SLUGS),
+        "train_images": len(plain),
+        "note": "Узкая задача: рукописный знак. Октава — положение на стане, не класс.",
+    }
+
+    def write_live():
+        LIVE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        LIVE_PATH.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+    write_live()
 
     for round_no in range(1, args.rounds + 1):
         review = Jitter(Review(plain, mistake_indices, args.copies if mistake_indices else 0))
@@ -134,7 +151,32 @@ def main():
         )
         for epoch in range(1, args.epochs + 1):
             print(f"  эпоха {epoch}/{args.epochs} считается...", flush=True)
-            loss, train_acc = train_one_epoch(model, loader, criterion, optimizer, device)
+            state["round"] = round_no
+            state["epoch"] = epoch
+            state["lr"] = lr
+            state["running"] = True
+
+            def on_batch(batch_index, n_batches, run_loss, run_acc, seen, total):
+                state["seen"] = seen
+                state["total"] = total
+                state["batches"] = batch_index
+                state["n_batches"] = n_batches
+                state["batch_loss"] = round(run_loss, 4)
+                state["batch_acc"] = run_acc
+                state["note"] = (
+                    f"Круг {round_no} из {args.rounds}, эпоха {epoch} из {args.epochs}. "
+                    f"Пройдено {seen} из {total} картинок."
+                )
+                write_live()
+                if batch_index == 1 or batch_index % 20 == 0 or batch_index == n_batches:
+                    print(
+                        f"    {seen}/{total}  потеря {run_loss:.3f}  обучение {run_acc:.1%}",
+                        flush=True,
+                    )
+
+            loss, train_acc = train_one_epoch(
+                model, loader, criterion, optimizer, device, on_batch=on_batch
+            )
             print(
                 f"  эпоха {epoch}/{args.epochs} обучение готово: "
                 f"потеря {loss:.3f}  обучение {train_acc:.1%}, проверяю...",
@@ -145,6 +187,16 @@ def main():
                 f"  эпоха {epoch}/{args.epochs}  потеря {loss:.3f}  "
                 f"обучение {train_acc:.1%}  проверка {val_acc:.1%}"
             )
+            state["history"].append(
+                {
+                    "epoch": f"{round_no}.{epoch}",
+                    "loss": round(loss, 4),
+                    "train_acc": train_acc,
+                    "val_acc": val_acc,
+                }
+            )
+            state["best_val"] = best if val_acc <= best else val_acc
+            state["lr"] = lr
             if val_acc > best:
                 best = val_acc
                 stalled = 0
@@ -167,6 +219,13 @@ def main():
                 lr = max(lr * 0.5, 1e-5)
                 optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
                 print(f"  проверка не выросла, вернул лучшие веса, шаг {lr:.1e}", flush=True)
+            state["lr"] = lr
+            state["best_val"] = best
+            state["note"] = (
+                f"Круг {round_no}, эпоха {epoch}: проверка {val_acc:.1%}. "
+                f"Лучшая сохранённая проверка {best:.1%}."
+            )
+            write_live()
         found = find_mistakes(model, plain, device)
         mistake_indices = [item["index"] for item in found]
         save_mistakes(found, round_no)
@@ -175,6 +234,9 @@ def main():
             print("Проверка больше не растёт, останавливаюсь")
             break
 
+    state["running"] = False
+    state["note"] = f"Проход закончен. Лучшая проверка {best:.1%}."
+    write_live()
     print(f"Лучшая проверка: {best:.1%}")
     print(f"Веса: {CHECKPOINT_PATH}")
     print(f"Список ошибок: {MISTAKE_PATH}")

@@ -25,6 +25,7 @@ CLASSES = [
     ("quarter_rest", "Quarter-Rest", "четвертная пауза"),
     ("eighth_rest", "Eighth-Rest", "восьмая пауза"),
     ("g_clef", "G-Clef", "скрипичный ключ"),
+    ("c_clef", "C-Clef", "альтовый ключ"),
     ("f_clef", "F-Clef", "басовый ключ"),
     ("sharp", "Sharp", "диез"),
     ("flat", "Flat", "бемоль"),

@@ -5,6 +5,7 @@
 
 import argparse
 import json
+import math
 import random
 import sys
 from pathlib import Path
@@ -14,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np
 import torch
 from torch import nn
-from torch.utils.data import DataLoader
+from torch.nn import functional as F
+from torch.utils.data import DataLoader, Dataset
 
 from config import CHECKPOINT_DIR, CHECKPOINT_PATH, CLASS_SLUGS, IMAGE_SIZE, SEED
 
@@ -33,9 +35,34 @@ def set_seed(seed):
         torch.cuda.manual_seed_all(seed)
 
 
+class Jitter(Dataset):
+    """Лёгкий сдвиг, поворот и масштаб. Класс тот же, почерк чуть другой."""
+
+    def __init__(self, base):
+        self.base = base
+
+    def __len__(self):
+        return len(self.base)
+
+    def __getitem__(self, index):
+        image, label = self.base[index]
+        angle = random.uniform(-10, 10) * math.pi / 180
+        scale = random.uniform(0.88, 1.12)
+        shift_x = random.uniform(-0.08, 0.08)
+        shift_y = random.uniform(-0.08, 0.08)
+        cos = math.cos(angle) * scale
+        sin = math.sin(angle) * scale
+        theta = image.new_tensor([[cos, -sin, shift_x], [sin, cos, shift_y]]).unsqueeze(0)
+        grid = F.affine_grid(theta, (1, 1, image.shape[1], image.shape[2]), align_corners=False)
+        image = F.grid_sample(image.unsqueeze(0), grid, align_corners=False, padding_mode="zeros")
+        return image.squeeze(0), label
+
+
 def make_loader(split, batch_size, shuffle):
     require_images(split)
     dataset = NoteFolder(split)
+    if shuffle:
+        dataset = Jitter(dataset)
     generator = None
     if shuffle:
         generator = torch.Generator()
@@ -70,8 +97,8 @@ def train_one_epoch(model, loader, criterion, optimizer, device):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Обучить маленькую сеть узнавать нотные знаки")
-    parser.add_argument("--epochs", type=int, default=10, help="сколько раз пройти по обучающим картинкам")
+    parser = argparse.ArgumentParser(description="Обучить сеть узнавать рукописные нотные знаки")
+    parser.add_argument("--epochs", type=int, default=16, help="сколько раз пройти по обучающим картинкам")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=1e-3, help="размер шага Adam")
     parser.add_argument("--resume", action="store_true", help="продолжить с checkpoints/note_cnn.pt")
@@ -93,8 +120,9 @@ def main():
         print(f"Продолжаю с эпохи {previous.get('epoch')}, проверка тогда была {previous.get('val_accuracy', 0):.1%}")
     params = sum(p.numel() for p in model.parameters())
     print(f"Параметров: {params}")
-    criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
 
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     best = -1.0
@@ -134,6 +162,7 @@ def main():
             f"Эпоха {epoch:2d}/{args.epochs}  "
             f"потеря {loss:.3f}  обучение {train_acc:.1%}  проверка {val_acc:.1%}"
         )
+        scheduler.step()
         if val_acc > best:
             best = val_acc
             best_epoch = epoch

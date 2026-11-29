@@ -1,7 +1,9 @@
-"""Классифицировать один PNG с одним нарисованным знаком.
+"""Рабочая проверка одного рукописного знака.
 
-Пример: python predict.py data/images/test/quarter/86_86-89.png
-Картинка может быть любого размера. Лучше светлый фон и без линеек стана.
+Вырежьте один знак из партии и передайте файл:
+    python predict.py партия/знак.png
+Папку с несколькими знаками тоже можно.
+Высоту звука программа не называет: её читают по головке на стане.
 """
 
 import argparse
@@ -17,31 +19,40 @@ from images import load_image_tensor
 from model import load_trained
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Узнать класс одного нотного знака на картинке")
-    parser.add_argument("image", type=Path, help="путь к PNG")
-    args = parser.parse_args()
-    if not args.image.is_file():
-        raise SystemExit(f"Нет файла: {args.image}")
-
-    model, checkpoint, device = load_trained()
-    classes = checkpoint.get("classes")
-    tensor = load_image_tensor(args.image).unsqueeze(0).to(device)
+def report(path, model, classes, device):
+    tensor = load_image_tensor(path).unsqueeze(0).to(device)
     with torch.no_grad():
-        logits = model(tensor)
-        # Здесь softmax нужен: хотим показать вероятности, а не сырые оценки.
-        probs = torch.softmax(logits, dim=1)[0].cpu()
-
+        # Softmax переводит сырые оценки в доли, которые в сумме дают 1.
+        probs = torch.softmax(model(tensor), dim=1)[0].cpu()
     order = sorted(range(len(classes)), key=lambda i: float(probs[i]), reverse=True)
-    best = order[0]
+    best, second = order[0], order[1]
     best_name = SLUG_TO_RU.get(classes[best], classes[best])
-    print(f"Файл: {args.image}")
-    print(f"Ответ: {best_name} ({classes[best]})  {float(probs[best]):.1%}")
-    print("Все классы:")
-    for index in order:
-        slug = classes[index]
-        name = SLUG_TO_RU.get(slug, slug)
-        print(f"  {name:<20} {float(probs[index]):6.1%}")
+    second_name = SLUG_TO_RU.get(classes[second], classes[second])
+    confidence = float(probs[best])
+    print(f"Файл: {path}")
+    print(f"Знак: {best_name}")
+    print(f"Уверенность: {confidence:.0%}")
+    print(f"Рядом по вероятности: {second_name} {float(probs[second]):.0%}")
+    if confidence < 0.75:
+        print("Мало уверенности. В партитуру так не ставьте, проверьте глазами.")
+    print("Высоту звука здесь не смотрим. Её даёт положение головки на стане.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Проверить рукописный нотный знак для работы")
+    parser.add_argument("image", type=Path, help="PNG одного знака или папка с такими PNG")
+    args = parser.parse_args()
+    if not args.image.exists():
+        raise SystemExit(f"Нет файла: {args.image}")
+    files = sorted(args.image.glob("*.png")) if args.image.is_dir() else [args.image]
+    if not files:
+        raise SystemExit(f"В папке нет PNG: {args.image}")
+    model, checkpoint, device = load_trained()
+    classes = checkpoint["classes"]
+    for path in files:
+        report(path, model, classes, device)
+        if len(files) > 1:
+            print()
 
 
 if __name__ == "__main__":

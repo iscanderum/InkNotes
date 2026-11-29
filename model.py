@@ -1,6 +1,7 @@
-"""Маленькая свёрточная сеть: картинка знака -> оценка каждого класса.
+"""Остаточная сеть для рукописных нотных знаков.
 
-Логит — сырое число до превращения в вероятность. Чем оно больше, тем класс вероятнее.
+Картинка идёт через несколько блоков: каждый учит добавку к уже найденному,
+а не рисует ответ с нуля. В конце — одно число на класс (логит).
 """
 
 import sys
@@ -14,30 +15,61 @@ from torch import nn
 from config import CHECKPOINT_PATH, CLASS_SLUGS, IMAGE_SIZE
 
 
+class ResidualBlock(nn.Module):
+    """Две свёртки плюс обходная дорожка. Сеть учит поправку, а не весь ответ заново."""
+
+    def __init__(self, in_channels, out_channels, stride=1):
+        super().__init__()
+        self.conv = nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, 3, stride=stride, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(),
+            nn.Conv2d(out_channels, out_channels, 3, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels),
+        )
+        if stride == 1 and in_channels == out_channels:
+            self.skip = nn.Identity()
+        else:
+            self.skip = nn.Sequential(
+                nn.Conv2d(in_channels, out_channels, 1, stride=stride, bias=False),
+                nn.BatchNorm2d(out_channels),
+            )
+        self.relu = nn.ReLU()
+
+    def forward(self, x):
+        return self.relu(self.conv(x) + self.skip(x))
+
+
+def _stage(in_channels, out_channels, count, stride):
+    blocks = [ResidualBlock(in_channels, out_channels, stride)]
+    for _ in range(count - 1):
+        blocks.append(ResidualBlock(out_channels, out_channels))
+    return nn.Sequential(*blocks)
+
+
 class NoteCNN(nn.Module):
     def __init__(self, num_classes=len(CLASS_SLUGS)):
         super().__init__()
-        if IMAGE_SIZE % 4 != 0:
-            raise ValueError("IMAGE_SIZE должен делиться на 4: два раза уменьшаем картинку вдвое")
-        self.features = nn.Sequential(
-            # padding=1 сохраняет ширину, пулинг уменьшает её вдвое.
-            nn.Conv2d(1, 8, kernel_size=3, padding=1),
+        self.stem = nn.Sequential(
+            nn.Conv2d(1, 48, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(48),
             nn.ReLU(),
-            nn.MaxPool2d(2),
-            nn.Conv2d(8, 16, kernel_size=3, padding=1),
-            nn.ReLU(),
-            nn.MaxPool2d(2),
         )
-        flat = 16 * (IMAGE_SIZE // 4) * (IMAGE_SIZE // 4)
-        self.classifier = nn.Sequential(
-            nn.Flatten(),
-            nn.Linear(flat, 32),
-            nn.ReLU(),
-            nn.Linear(32, num_classes),
+        self.stages = nn.Sequential(
+            _stage(48, 48, 2, stride=1),
+            _stage(48, 96, 2, stride=2),
+            _stage(96, 192, 2, stride=2),
+            _stage(192, 256, 2, stride=2),
         )
+        self.pool = nn.AdaptiveAvgPool2d(1)
+        self.dropout = nn.Dropout(0.2)
+        self.classifier = nn.Linear(256, num_classes)
 
     def forward(self, x):
-        return self.classifier(self.features(x))
+        x = self.stem(x)
+        x = self.stages(x)
+        x = self.pool(x).flatten(1)
+        return self.classifier(self.dropout(x))
 
 
 def load_trained(path=None, device=None):

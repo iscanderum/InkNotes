@@ -59,10 +59,13 @@ def on_staff(symbol, rng, shift):
     top = 16
     for index in range(5):
         y = top + index * gap
-        draw.line((1, y, size - 2, y), fill=120, width=1)
+        draw.line((1, y, size - 2, y), fill=214, width=1)
     steps = int(rng.integers(-6, 7)) if shift else 0
-    symbol = fit_symbol(symbol, 34 if shift else 44)
+    symbol = fit_symbol(symbol, 40 if shift else 48)
     ink = np.array(symbol)
+    # Чернила знака делаем чернее линеек, иначе штиль сливается со станом.
+    ink = np.where(ink < 170, 0, 255).astype(np.uint8)
+    symbol = Image.fromarray(ink)
     dark = np.argwhere(ink < 200)
     anchor_y = int(dark[:, 0].mean()) if len(dark) else symbol.height // 2
     anchor_x = int(dark[:, 1].mean()) if len(dark) else symbol.width // 2
@@ -77,7 +80,7 @@ def on_staff(symbol, rng, shift):
         for _ in range(6):
             if staff_hi - 1 <= ledger <= staff_lo + 1:
                 break
-            draw.line((size // 2 - 8, ledger, size // 2 + 8, ledger), fill=90, width=1)
+            draw.line((size // 2 - 8, ledger, size // 2 + 8, ledger), fill=214, width=1)
             ledger += step
     if shift and float(rng.random()) < 0.5:
         bar_x = 4 if note_x > 8 else size - 5
@@ -120,10 +123,10 @@ def render_new_classes(root):
 
 def build_staff_views(rng):
     """Для каждого чистого знака — вариант на стане. В тест кладём только чужих музыкантов."""
-    made = {"train": 0, "staff_test": 0}
+    made = {"train": 0, "val": 0, "staff_test": 0}
     for slug in CLASS_SLUGS:
         sources = []
-        for split in ("train", "test"):
+        for split in ("train", "val", "test"):
             folder = IMAGE_DIR / split / slug
             if not folder.is_dir():
                 continue
@@ -134,12 +137,12 @@ def build_staff_views(rng):
         for split, path in sources:
             symbol = Image.open(path).convert("L")
             placed = on_staff(symbol, rng, shift=slug in SHIFT_SLUGS)
-            if split == "train":
-                dest = IMAGE_DIR / "train" / slug / f"staff_{path.stem}.png"
-                bucket = "train"
-            else:
+            if split == "test":
                 dest = STAFF_TEST / slug / f"staff_{path.stem}.png"
                 bucket = "staff_test"
+            else:
+                dest = IMAGE_DIR / split / slug / f"staff_{path.stem}.png"
+                bucket = split
             dest.parent.mkdir(parents=True, exist_ok=True)
             placed.save(dest)
             made[bucket] += 1
@@ -172,11 +175,12 @@ def add_school(force=False):
     if force and STAFF_TEST.exists():
         import shutil
         shutil.rmtree(STAFF_TEST)
-        for slug in CLASS_SLUGS:
-            folder = IMAGE_DIR / "train" / slug
-            if folder.is_dir():
-                for path in folder.glob("staff_*.png"):
-                    path.unlink()
+        for split in ("train", "val"):
+            for slug in CLASS_SLUGS:
+                folder = IMAGE_DIR / split / slug
+                if folder.is_dir():
+                    for path in folder.glob("staff_*.png"):
+                        path.unlink()
     root = find_homus()
     class_counts = render_new_classes(root)
     rng = np.random.default_rng(SEED + 3)

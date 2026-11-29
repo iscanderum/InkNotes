@@ -250,6 +250,9 @@ def print_counts(counts):
 def main():
     force = "--force" in sys.argv
     prepare(force=force)
+    # Плохие сканы из открытых наборов. Тестовых музыкантов это не касается.
+    from ugly_data import add_ugly
+    add_ugly(force=force)
 
 
 if __name__ == "__main__":

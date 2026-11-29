@@ -60,7 +60,7 @@
 3. Если Colab пустой и рядом нет `prepare_data.py`, в первой ячейке замените `REPO_URL` на адрес вашего репозитория.
 4. Запустите ячейки по порядку: установка библиотек, подготовка данных, обучение, оценка, один пример.
 
-Видеокарта не обязательна. Если в Colab включён GPU, скрипт возьмёт его сам. Обучение по умолчанию — 10 эпох: на этом прогоне процессор управился за несколько секунд, на слабом ноутбуке заложите около минуты.
+Скрипт сам берёт видеокарту NVIDIA, если PyTorch собран с CUDA. На Windows обычный `pip install torch` часто ставит сборку без неё: тогда в журнале будет «процессор». Сборка с CUDA ставится отдельно, команда ниже.
 
 ## Запуск на своём компьютере
 
@@ -69,12 +69,15 @@
 ```bash
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install torch --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
 python prepare_data.py
-python train.py
+python train.py --resume
 python evaluate.py
 python predict.py data/images/test/eighth/какой-нибудь-файл.png
 ```
+
+На видеокарте первая строка обучения должна содержать её название, не слово «процессор». Пачка тогда 256. Картинки лежат в `data/`, веса в `checkpoints/note_cnn.pt`. В git этих папок нет, их нужно скопировать вместе с кодом.
 
 Полезные мелочи:
 

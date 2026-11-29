@@ -121,7 +121,7 @@ class Jitter(Dataset):
         return image
 
 
-def make_loader(split, batch_size, shuffle):
+def make_loader(split, batch_size, shuffle, pin_memory=False, workers=0):
     require_images(split)
     dataset = NoteFolder(split)
     if shuffle:
@@ -135,7 +135,8 @@ def make_loader(split, batch_size, shuffle):
         batch_size=batch_size,
         shuffle=shuffle,
         generator=generator,
-        num_workers=0,  # одинаково работает в Colab и на Windows
+        num_workers=workers,
+        pin_memory=pin_memory,
     ), len(dataset)
 
 
@@ -147,8 +148,8 @@ def train_one_epoch(model, loader, criterion, optimizer, device, on_batch=None):
     total = len(loader.dataset)
     n_batches = len(loader)
     for batch_index, (images, labels) in enumerate(loader, start=1):
-        images = images.to(device)
-        labels = labels.to(device)
+        images = images.to(device, non_blocking=True)
+        labels = labels.to(device, non_blocking=True)
         logits = model(images)
         # Кросс-энтропия сама считает softmax. Передавать вероятности не нужно.
         loss = criterion(logits, labels)
@@ -166,7 +167,7 @@ def train_one_epoch(model, loader, criterion, optimizer, device, on_batch=None):
 def main():
     parser = argparse.ArgumentParser(description="Обучить сеть узнавать рукописные нотные знаки")
     parser.add_argument("--epochs", type=int, default=16, help="сколько раз пройти по обучающим картинкам")
-    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--batch-size", type=int, default=None, help="по умолчанию 256 на видеокарте и 64 на процессоре")
     parser.add_argument("--lr", type=float, default=1e-3, help="размер шага Adam")
     parser.add_argument("--resume", action="store_true", help="продолжить с checkpoints/note_cnn.pt")
     parser.add_argument("--save", type=Path, default=CHECKPOINT_PATH, help="куда писать веса")
@@ -175,11 +176,20 @@ def main():
 
     set_seed(SEED)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    device_name = "видеокарта" if device.type == "cuda" else "процессор"
-    print(f"Устройство: {device_name} ({device})")
+    if device.type == "cuda":
+        torch.backends.cudnn.benchmark = True
+        device_name = torch.cuda.get_device_name(0)
+    else:
+        device_name = "процессор"
+    if args.batch_size is None:
+        args.batch_size = 256 if device.type == "cuda" else 64
+    workers = 2 if device.type == "cuda" else 0
+    print(f"Устройство: {device_name} ({device}), пачка {args.batch_size}")
 
-    train_loader, n_train = make_loader("train", args.batch_size, shuffle=True)
-    val_loader, n_val = make_loader("val", args.batch_size, shuffle=False)
+    train_loader, n_train = make_loader(
+        "train", args.batch_size, shuffle=True, pin_memory=device.type == "cuda", workers=workers
+    )
+    val_loader, n_val = make_loader("val", args.batch_size, shuffle=False, pin_memory=device.type == "cuda")
     print(f"Обучение: {n_train} картинок, проверка: {n_val}")
 
     model = NoteCNN().to(device)

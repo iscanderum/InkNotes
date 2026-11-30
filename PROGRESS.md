@@ -1,18 +1,18 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 14:21:03 -05:00 (America/Toronto)
+- Updated: 2026-11-30 14:31:17 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
-- Epoch: 20 / 25 (in progress)
+- Epoch: 21 / 25 (in progress)
 - Step: about 9855 batches per epoch
 - Train loss: 0.031
 - Train SER: 0.9%
 - Train OMR-NED: 0.6%
 - Seen / skipped: 78839 seen, 1 skipped; val 4398 seen, 0 skipped
-- Val SER: 1.5%
-- Val OMR-NED: 1.0%
+- Val SER: 1.4%
+- Val OMR-NED: 0.9%
 - Seconds per step: 1.071 (latest finished epoch wall time, validation included, / train batches)
-- ETA: about 17 h 35 min for the remaining epochs at the latest epoch's pace
-- GPU: 49% , 793 MiB / 4096 MiB
+- ETA: about 14 h 39 min for the remaining epochs at the latest epoch's pace
+- GPU: 46% , 611 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
@@ -41,13 +41,13 @@ The log line has no timer. Times below are from the best-weight file: created wh
 | 16/25 | 0.029 | 0.9% | 0.6% | 78839 | 1 | 1.3% | 0.9% | 4398 | — | — |
 | 17/25 | 0.029 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 1.0% | 4398 | — | — |
 | 18/25 | 0.029 | 0.9% | 0.6% | 78839 | 1 | 1.5% | 1.0% | 4398 | — | — |
-| 19/25 | 0.031 | 0.9% | 0.6% | 78839 | 1 | 1.5% | 1.0% | 4398 | 2026-11-30 12:46:00 | 2 h 55 min after the previous checkpoint |
+| 19/25 | 0.031 | 0.9% | 0.6% | 78839 | 1 | 1.5% | 1.0% | 4398 | — | — |
+| 20/25 | 0.031 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 0.9% | 4398 | 2026-11-30 12:46:00 | 2 h 55 min after the previous checkpoint |
 
 
 ## Recent log
 
 ```
-Requirement already satisfied: MarkupSafe>=2.0 in .\.venv\Lib\site-packages (from jinja2->torch) (3.0.3)
 Requirement already satisfied: pillow in .\.venv\Lib\site-packages (13.0.0)
 Requirement already satisfied: numpy in .\.venv\Lib\site-packages (2.5.5)
 Requirement already satisfied: pyarrow in .\.venv\Lib\site-packages (26.0.1)
@@ -77,4 +77,5 @@ Heartbeat: [user]\InkNotes\checkpoints\progress.json
 эпоха 17/25  loss 0.029  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 1.0% (4398, пропуск 0)
 эпоха 18/25  loss 0.029  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.5% OMR-NED 1.0% (4398, пропуск 0)
 эпоха 19/25  loss 0.031  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.5% OMR-NED 1.0% (4398, пропуск 0)
+эпоха 20/25  loss 0.031  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 0.9% (4398, пропуск 0)
 ```

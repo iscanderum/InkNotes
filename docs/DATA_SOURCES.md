@@ -29,6 +29,16 @@
 
 ## Этап 4. Настоящие рукописи для дообучения и теста
 
+Полный каталог открытых рукописей, включая новые наборы с расшифровкой и библиотеки без неё: `docs/MANUSCRIPTS_ONLINE.md`. Сканы в git не кладутся.
+
+```bash
+python manuscripts_fetch.py all
+python manuscripts_fetch.py musicorpus --download
+python manuscripts_iiif.py --pages 1000
+```
+
+Первая команда собирает группу с расшифровкой в `data/raw/stage4/` и только проверяет заголовок MusiCorpus. Вторая сохраняет сам архив, около 14 ГиБ. Третья берёт пробу Берлина и Дрездена в `data/private`, не больше 2000 страниц. Обучение эти команды не начинают. Для разбора parquet Дебюсси нужен `pyarrow==16.1.0`: более новый pyarrow требует numpy 2 и сбивает текущий PyTorch.
+
 - [MusiCorpus v1.0](https://lindat.mff.cuni.cz/repository/handle/20.500.12800/1-6147), 14,1 ГиБ, CC BY-NC-SA 4.0 (смотреть LICENSE внутри частей), 1309 исторических/рукописных страниц, изображения + MusicXML и символьная разметка; прямая загрузка: [musicorpus_v1.0.zip](https://lindat.mff.cuni.cz/repository/server/api/core/bitstreams/handle/20.500.12800/1-6147/musicorpus_v1.0.zip?sequence=2&isAllowed=y).
 - [Debussy OMR Full-Page](https://huggingface.co/datasets/HugoSchtr/debussy-omr-fullpage-lvl), ~246 МБ, CC BY 4.0, 101 полная страница автографов Дебюсси (JPEG + MusicXML); код: [GitHub](https://github.com/HugoSchtr/debussy-omr-ismir2026). Исходники с Gallica: для обучения ИИ у BnF отдельные правила (бесплатно только некоммерческая академическая наука, с атрибуцией).
 - [Capitan / BimodalHandwrittenSymbols](https://github.com/apacha/OMR-Datasets/releases/download/datasets/BimodalHandwrittenSymbols.zip), 13,9 МБ, свободно для исследований (лицензия не указана), 10 230 рукописных знаков, 30 классов: патчи и траектории штрихов, не полные страницы.

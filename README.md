@@ -60,6 +60,9 @@ python staff_reader.py eval
 | `notebooks/staff_reader_colab_standalone.ipynb` | То же обучение целиком внутри Colab, без клонирования репозитория |
 | `STRATEGY.md` | План: страница, потом чтение стана, выгрузка в Sibelius позже |
 | `docs/DATA_SOURCES.md` | Откуда брать данные по этапам и какие у них лицензии |
+| `docs/MANUSCRIPTS_ONLINE.md` | Каталог открытых рукописей: с расшифровкой и без |
+| `manuscripts_fetch.py` | Скачать корпуса этапа 4 в формат обучения, без запуска учёбы |
+| `manuscripts_iiif.py` | Проба сканов Берлина и Дрездена в `data/private` |
 | `notebooks/inknotes_colab.ipynb` | Те же шаги одной кнопкой в Colab |
 
 Рядом лежат `requirements.txt` и `.gitignore`. Папки `data/` и `checkpoints/` скрипты создают сами, в git их нет: архив датасета и веса туда не коммитятся.

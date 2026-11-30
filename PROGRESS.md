@@ -1,18 +1,18 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 15:51:03 -05:00 (America/Toronto)
+- Updated: 2026-11-30 15:51:56 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
-- Epoch: 24 / 25 (in progress)
+- Epoch: 25 / 25 (in progress)
 - Step: about 9855 batches per epoch
-- Train loss: 0.034
+- Train loss: 0.035
 - Train SER: 1.0%
-- Train OMR-NED: 0.6%
+- Train OMR-NED: 0.7%
 - Seen / skipped: 78839 seen, 1 skipped; val 4398 seen, 0 skipped
 - Val SER: 1.5%
 - Val OMR-NED: 1.0%
 - Seconds per step: 1.071 (latest finished epoch wall time, validation included, / train batches)
-- ETA: about 5 h 51 min for the remaining epochs at the latest epoch's pace
-- GPU: 0% , 666 MiB / 4096 MiB
+- ETA: about 2 h 55 min for the remaining epochs at the latest epoch's pace
+- GPU: 33% , 745 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
@@ -45,13 +45,13 @@ The log line has no timer. Times below are from the best-weight file: created wh
 | 20/25 | 0.031 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 0.9% | 4398 | — | — |
 | 21/25 | 0.032 | 0.9% | 0.6% | 78839 | 1 | 1.5% | 1.0% | 4398 | — | — |
 | 22/25 | 0.032 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 1.0% | 4398 | — | — |
-| 23/25 | 0.034 | 1.0% | 0.6% | 78839 | 1 | 1.5% | 1.0% | 4398 | 2026-11-30 12:46:00 | 2 h 55 min after the previous checkpoint |
+| 23/25 | 0.034 | 1.0% | 0.6% | 78839 | 1 | 1.5% | 1.0% | 4398 | — | — |
+| 24/25 | 0.035 | 1.0% | 0.7% | 78839 | 1 | 1.5% | 1.0% | 4398 | 2026-11-30 12:46:00 | 2 h 55 min after the previous checkpoint |
 
 
 ## Recent log
 
 ```
-Requirement already satisfied: opencv-python-headless in .\.venv\Lib\site-packages (5.1.0.95)
 torch 2.6.0+cu124
 torch.version.cuda 12.4
 GPU: NVIDIA GeForce RTX 3050 Laptop GPU, 4.0 GB
@@ -81,4 +81,5 @@ Heartbeat: [user]\InkNotes\checkpoints\progress.json
 эпоха 21/25  loss 0.032  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.5% OMR-NED 1.0% (4398, пропуск 0)
 эпоха 22/25  loss 0.032  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 1.0% (4398, пропуск 0)
 эпоха 23/25  loss 0.034  учёба SER 1.0% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.5% OMR-NED 1.0% (4398, пропуск 0)
+эпоха 24/25  loss 0.035  учёба SER 1.0% OMR-NED 0.7% (78839, пропуск 1)  проверка SER 1.5% OMR-NED 1.0% (4398, пропуск 0)
 ```

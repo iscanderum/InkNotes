@@ -1,18 +1,18 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 17:06:03 -05:00 (America/Toronto)
-- Stage: between 3 and 4a
-- Epoch: —
-- Step: —
-- Train loss: —
+- Updated: 2026-11-30 17:21:02 -05:00 (America/Toronto)
+- Stage: 4a MusiCorpus
+- Epoch: 1 / 12
+- Step: 4 / 1985
+- Train loss: 14.626
 - Train SER: —
 - Train OMR-NED: —
 - Seen / skipped: —
 - Val SER: —
 - Val OMR-NED: —
-- Seconds per step: —
-- ETA: stage 4a has not started
-- GPU: 0% , 265 MiB / 4096 MiB
+- Seconds per step: 0.31
+- ETA: 2 h 1 min for remaining train steps
+- GPU: 0% , 255 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
@@ -22,34 +22,34 @@ This file is the only training output published from the laptop. Datasets, scans
 ## Recent log
 
 ```
-  сумма musicorpus_v1.0.zip: 100%
-  сумма musicorpus_v1.0.zip: 100%
-готово musicorpus_v1.0.zip, 15096.0 МБ
-качаю BaroMuscima.zip
-  BaroMuscima.zip: 0 МБ
-  BaroMuscima.zip: 2 МБ
-готово BaroMuscima.zip, 1.8 МБ
-качаю ABaro_HistoricalScores.zip
-  ABaro_HistoricalScores.zip: 0 МБ
-  ABaro_HistoricalScores.zip: 24 МБ
-готово ABaro_HistoricalScores.zip, 23.7 МБ
-качаю Music_Symbols.zip
-  Music_Symbols.zip: 0 МБ
-  Music_Symbols.zip: 3 МБ
-готово Music_Symbols.zip, 3.2 МБ
-качаю system.parquet
-  system.parquet: 0 МБ
-  system.parquet: 333 МБ
-готово system.parquet, 333.2 МБ
-MusiCorpus: жду 15096020798 байт, sha256 fb511d2e3f57baaf91a67912131263fe6c047f3cffd260cd9a2f1d5d11881da1
 musicorpus_v1.0.zip: размер 15096020798 и сохранённая сумма совпали
 уже есть musicorpus_v1.0.zip
-Baró: станов 119
-Llinàs: тактов 245, один мотет, весь в учёбе, теста нет
-Дебюсси: картинок систем нет, пропуск
-  MusiCorpus: станов 1000
-  MusiCorpus: станов 2000
-  MusiCorpus: станов 3000
-  MusiCorpus: станов 4000
-  MusiCorpus: станов 5000
+Prepared samples already include MusiCorpus. Delete data\raw\stage4\prepared\summary.json to rebuild.
+Исключено многоголосных станов с разметкой по голосам: 1201.
+  кэш станов 1/10982, новых 0, готовых 1
+  кэш станов 200/10982, новых 0, готовых 200
+  кэш станов 400/10982, новых 0, готовых 400
+  кэш станов 600/10982, новых 0, готовых 600
+  кэш станов 800/10982, новых 0, готовых 800
+  кэш станов 1000/10982, новых 0, готовых 1000
+  кэш станов 1200/10982, новых 0, готовых 1200
+  кэш станов 1400/10982, новых 0, готовых 1400
+  кэш станов 1600/10982, новых 0, готовых 1600
+  кэш станов 1800/10982, новых 0, готовых 1800
+  кэш станов 2000/10982, новых 0, готовых 2000
+  кэш станов 2200/10982, новых 0, готовых 2200
+  кэш станов 2400/10982, новых 0, готовых 2400
+  кэш станов 2600/10982, новых 0, готовых 2600
+  кэш станов 2800/10982, новых 0, готовых 2800
+  кэш станов 3000/10982, новых 0, готовых 3000
+  кэш станов 3200/10982, новых 0, готовых 3200
+  кэш станов 3400/10982, новых 0, готовых 3400
+  кэш станов 3600/10982, новых 0, готовых 3600
+  кэш станов 3800/10982, новых 0, готовых 3800
+  кэш станов 4000/10982, новых 0, готовых 4000
+  кэш станов 4200/10982, новых 0, готовых 4200
+  кэш станов 4400/10982, новых 0, готовых 4400
+  кэш станов 4600/10982, новых 0, готовых 4600
+  кэш станов 4800/10982, новых 0, готовых 4800
+  кэш станов 5000/10982, новых 0, готовых 5000
 ```

@@ -1,5 +1,5 @@
-{
-  "epoch": 7,
+﻿{
+  "epoch": 1,
   "epochs_planned": 12,
   "mini": false,
   "best_val_ser": 0.8658828404205728,
@@ -67,12 +67,202 @@
       "val_ser": 0.9279017972755995,
       "val_ned": 0.8728823909136906,
       "optimizer_steps": 496
+    },
+    {
+      "epoch": 8,
+      "loss": 4.449854447559385,
+      "train_ser": 0.8161823127200181,
+      "train_ned": 0.7195480217112963,
+      "val_ser": 0.9509193556741078,
+      "val_ned": 0.910731401607314,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 9,
+      "loss": 4.370564932727093,
+      "train_ser": 0.813717530113844,
+      "train_ned": 0.7166916071741912,
+      "val_ser": 0.9290309214274616,
+      "val_ned": 0.8739094474533764,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 10,
+      "loss": 4.321489347378613,
+      "train_ser": 0.8119428866373986,
+      "train_ned": 0.7144419764055482,
+      "val_ser": 0.9468275754907547,
+      "val_ned": 0.904311518562222,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 11,
+      "loss": 4.294520780121349,
+      "train_ser": 0.8114789275585893,
+      "train_ned": 0.7139361548632949,
+      "val_ser": 0.9500802817630911,
+      "val_ned": 0.9091904021778117,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 12,
+      "loss": 4.282972189581364,
+      "train_ser": 0.8106669991706732,
+      "train_ned": 0.7127484639510839,
+      "val_ser": 0.9452944527891438,
+      "val_ned": 0.9009632367668748,
+      "optimizer_steps": 496
     }
   ],
-  "test": null,
-  "berceuse": null,
-  "checkpoint": "C:\\Users\\atuga\\InkNotes\\checkpoints\\staff_crnn_stage4.pt",
-  "best_checkpoint": "C:\\Users\\atuga\\InkNotes\\checkpoints\\staff_crnn_stage4_best.pt",
+  "test": {
+    "ser": 0.900906292749658,
+    "omr_ned": 0.8072633525752396,
+    "staves": 650,
+    "n": 650,
+    "skipped": 0,
+    "device": "NVIDIA GeForce RTX 3050 Laptop GPU (4.0 ГБ)",
+    "by_corpus": {
+      "baro": {
+        "ser": 0.9667609618104668,
+        "staves": 26,
+        "n": 26
+      },
+      "musicorpus": {
+        "ser": 0.8966693966693967,
+        "staves": 624,
+        "n": 624
+      }
+    },
+    "checkpoint": "C:\\Users\\[user]\\InkNotes\\checkpoints\\staff_crnn_stage4_best.pt"
+  },
+  "berceuse": {
+    "n": 1,
+    "staves": 1,
+    "skipped": 0,
+    "ser": 1.4444444444444444,
+    "edits": 26,
+    "gold_tokens": 18,
+    "hyp_tokens": 32,
+    "omr_ned": 0.72,
+    "missed": [],
+    "added": [
+      "barline-L1",
+      "note.quarter-L5",
+      "rest.eighth-L3",
+      "dot-S3",
+      "rest.eighth-L3",
+      "rest.eighth-L3",
+      "note.half-L4",
+      "dot-S4",
+      "dot-S3",
+      "accidental.sharp-S3",
+      "accidental.sharp-S4",
+      "dot-S4",
+      "note.half-S1",
+      "note.eighth-S4"
+    ],
+    "substituted": [
+      [
+        "note.quarter-S3",
+        "clef.G-L2"
+      ],
+      [
+        "rest.quarter-L3",
+        "key.fifths.-6"
+      ],
+      [
+        "rest.quarter-L3",
+        "accidental.flat-L3"
+      ],
+      [
+        "rest.quarter-L3",
+        "accidental.flat-S4"
+      ],
+      [
+        "barline-L1",
+        "accidental.flat-S2"
+      ],
+      [
+        "note.quarter-L3",
+        "accidental.flat-L4"
+      ],
+      [
+        "barline-L1",
+        "accidental.flat-L2"
+      ],
+      [
+        "accidental.flat-S2",
+        "accidental.flat-S3"
+      ],
+      [
+        "note.half-L4",
+        "digit.2-L2"
+      ],
+      [
+        "barline-L1",
+        "rest.whole-L4"
+      ],
+      [
+        "digit.2-L4",
+        "rest.whole-L4"
+      ],
+      [
+        "rest.quarter-L3",
+        "rest.whole-L4"
+      ]
+    ],
+    "sounding_notes_gold": 0,
+    "sounding_notes_hyp": 7,
+    "pitch_changes": 0,
+    "duration_changes": 0,
+    "onset_changes": 0,
+    "angle": -6.35,
+    "crop": {
+      "x0": 400,
+      "y0": 1160,
+      "x1": 4680,
+      "y1": 1385,
+      "page": "C:\\Users\\[user]\\InkNotes\\data\\raw\\stage4\\debussy\\images\\fullpage-0011.jpg"
+    },
+    "checkpoint": "C:\\Users\\[user]\\InkNotes\\checkpoints\\staff_crnn_stage4_best.pt",
+    "device": "NVIDIA GeForce RTX 3050 Laptop GPU (4.0 ГБ)",
+    "hypothesis": [
+      "barline-L1",
+      "note.quarter-S3",
+      "rest.quarter-L3",
+      "rest.quarter-L3",
+      "rest.quarter-L3",
+      "barline-L1",
+      "note.quarter-L3",
+      "barline-L1",
+      "accidental.flat-S2",
+      "digit.2-L4",
+      "note.half-L4",
+      "rest.whole-L4",
+      "barline-L1",
+      "barline-L1",
+      "barline-L1",
+      "digit.2-L4",
+      "barline-L1",
+      "note.quarter-L5",
+      "rest.eighth-L3",
+      "dot-S3",
+      "rest.eighth-L3",
+      "rest.eighth-L3",
+      "rest.quarter-L3",
+      "barline-L1",
+      "note.half-L4",
+      "dot-S4",
+      "dot-S3",
+      "accidental.sharp-S3",
+      "accidental.sharp-S4",
+      "dot-S4",
+      "note.half-S1",
+      "note.eighth-S4"
+    ]
+  },
+  "checkpoint": "C:\\Users\\[user]\\InkNotes\\checkpoints\\staff_crnn_stage4_best.pt",
+  "best_checkpoint": "C:\\Users\\[user]\\InkNotes\\checkpoints\\staff_crnn_stage4_best.pt",
   "vocab": 886,
   "device": "NVIDIA GeForce RTX 3050 Laptop GPU (4.0 ГБ)",
   "provenance": {

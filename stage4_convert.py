@@ -1363,6 +1363,23 @@ def _convert_baro(rows):
     print(f"Baró: станов {len(pending)}", flush=True)
 
 
+def _llinas_part(bar_id):
+    """Имя в архиве — «партия-такт»: 01-13 и 01-13b принадлежат партии 01.
+
+    В архиве ровно шесть таких партий, 01…06. Это партитуры мотета
+    «Laudate Dominum»: у 01-0 над станом написано Tiple Primero, у 04-0 — Tiple 2.
+    Номер такта внутри партии начинается заново. Файла с другой таблицей соответствия нет.
+    """
+    part, sep, measure = bar_id.partition("-")
+    if sep != "-" or len(part) != 2 or not part.isdigit() or not measure:
+        return None
+    if measure.endswith("b"):
+        measure = measure[:-1]
+    if not measure.isdigit():
+        return None
+    return part
+
+
 def _convert_llinas(rows):
     root = SRC / "llinas" / "src"
     words = None
@@ -1373,8 +1390,8 @@ def _convert_llinas(rows):
     if words is None:
         print("Llinàs: нет картинок, пропуск", flush=True)
         return
-    count = 0
-    for split_name, filename in (("train", "gt_final.train.thresh"), ("val", "gt_final.valid.thresh"), ("test", "gt_final.test.thresh")):
+    pending = []
+    for filename in ("gt_final.train.thresh", "gt_final.valid.thresh", "gt_final.test.thresh"):
         source = next(root.rglob(filename), None)
         if source is None:
             continue
@@ -1382,15 +1399,26 @@ def _convert_llinas(rows):
             if "$" not in line or "|" not in line:
                 continue
             bar_id = line.split("$", 1)[0]
+            part = _llinas_part(bar_id)
+            if part is None:
+                print("Llinàs: нет подтверждённого соответствия такта рукописи, корпус исключён.", flush=True)
+                return
             image = words / f"{bar_id}.png"
             if not image.is_file():
                 continue
             tokens = _llinas_tokens(line.split("|", 1)[1])
             if not tokens:
                 continue
-            rows.append(_row(f"llinas-{bar_id}", image, tokens, split_name, "llinas", f"llinas-{bar_id}"))
-            count += 1
-    print(f"Llinàs: тактов {count}", flush=True)
+            pending.append((bar_id, image, tokens, part))
+    found = {part for _bar, _image, _tokens, part in pending}
+    if found != {f"{index:02d}" for index in range(1, 7)}:
+        print("Llinàs: нет подтверждённого соответствия такта рукописи, корпус исключён.", flush=True)
+        return
+    for bar_id, image, tokens, part in pending:
+        document = f"llinas-{part}"
+        # Официальные thresh режут одну партию на три выборки. Выборку задаёт партия.
+        rows.append(_row(f"llinas-{bar_id}", image, tokens, hash_split(document), "llinas", document))
+    print(f"Llinàs: тактов {len(pending)}, партий {len(found)}", flush=True)
 
 
 def _musicorpus_splits(root):

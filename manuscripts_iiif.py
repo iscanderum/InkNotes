@@ -11,6 +11,7 @@
 
 import argparse
 import json
+import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -34,6 +35,16 @@ DRESDEN_SETS = (
 PER_VOLUME = 20
 PAUSE = 0.45
 HARD_CAP = 2000
+# Эти страницы в репозитории нет, и проба их не забирает. Они в списке never-train.
+HELD_OUT_PAGE = re.compile(
+    r"bach\s*p\s*967|mus\.?\s*ms\.?\s*bach\s*p\s*967|calvert|clarke.{0,40}1770|1770.{0,40}clarke|"
+    r"fondo de m[uú]sica tradicional|jazzmus",
+    re.IGNORECASE,
+)
+
+
+def _blocked(text):
+    return bool(text and HELD_OUT_PAGE.search(text))
 
 
 def _token(token):
@@ -192,6 +203,9 @@ def harvest_dresden(limit):
             if node.tag.endswith("title") and node.text and node.text.strip():
                 title = " ".join(node.text.split())
                 break
+        if _blocked(title) or _blocked(identifier) or _blocked(xml[:8000]):
+            print(f"Дрезден: пропуск {identifier}, страница из списка never-train", flush=True)
+            continue
         short = identifier.rsplit(":", 1)[-1].replace("id-", "")
         if any((PRIVATE / "dresden" / short).glob("*.jpg")):
             continue
@@ -272,6 +286,10 @@ def harvest_sbb(limit):
         except json.JSONDecodeError:
             continue
         title, images = _sbb_images(manifest)
+        manifest_text = dest_manifest.read_text(encoding="utf-8", errors="replace")
+        if _blocked(title) or _blocked(identifier) or _blocked(manifest_text[:12000]):
+            print(f"Берлин: пропуск {ppn}, страница из списка never-train", flush=True)
+            continue
         taken = 0
         blocked = False
         for image_url in images:

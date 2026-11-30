@@ -225,7 +225,28 @@ def _duration_name(quarters):
     return "quarter", 0
 
 
-def _parse_note(element):
+def _bar_quarters(time_sig, duration, divisions):
+    if time_sig:
+        beats, beat_type = time_sig
+        if beat_type:
+            return beats * 4.0 / beat_type
+    if divisions and duration:
+        return duration / float(divisions)
+    return None
+
+
+def _measure_rest_name(quarters):
+    """Тактовая пауза на бумаге — целая, а бревис только если такт не короче бревиса.
+
+    В 2/2, 4/4, 3/4, 6/8 и более коротких размерах рисуют целую паузу,
+    даже когда такт звучит иначе. Бревис — для 4/2 и более длинных тактов.
+    """
+    if quarters is not None and quarters >= 7.5:
+        return "double_whole"
+    return "whole"
+
+
+def _parse_note(element, divisions=None, time_sig=None):
     if child(element, "unpitched") is not None or (
         child(element, "pitch") is None and child(element, "rest") is None
     ):
@@ -238,11 +259,20 @@ def _parse_note(element):
     staff = int(text_of(staff_el)) if text_of(staff_el).isdigit() else 1
     voice = int(text_of(voice_el)) if text_of(voice_el).isdigit() else 1
     type_name = text_of(child(element, "type"))
-    dots = len(every(element, "dot"))
+    explicit_dots = len(every(element, "dot"))
     duration_el = child(element, "duration")
     duration = int(text_of(duration_el)) if text_of(duration_el).lstrip("-").isdigit() else 0
+    measure_rest = rest_el is not None and rest_el.attrib.get("measure") == "yes"
     if type_name in TYPE_TO_NAME:
         dur = TYPE_TO_NAME[type_name]
+        dots = explicit_dots
+    elif measure_rest:
+        # Без <type> старый код подставлял четверть. Это знак целой паузы.
+        dur = _measure_rest_name(_bar_quarters(time_sig, duration, divisions))
+        dots = 0
+    elif divisions and duration:
+        dur, inferred = _duration_name(duration / float(divisions))
+        dots = explicit_dots or inferred
     else:
         dur, inferred = _duration_name(1.0)
         dots = inferred
@@ -290,6 +320,7 @@ def _parse_note(element):
         "grace": grace,
         "chord": chord,
         "rest": rest_el is not None,
+        "measure_rest": measure_rest,
         "staff": staff,
         "voice": voice,
         "dur": dur,
@@ -308,7 +339,10 @@ def _parse_note(element):
 
 def load_score(path):
     """Список партий. В такте — ключи, знаки, доли и ноты по станам."""
-    root = ET.parse(path).getroot()
+    return _parts_from_root(ET.parse(path).getroot())
+
+
+def _parts_from_root(root):
     parts = []
     for part_el in kids(root):
         if local(part_el.tag) != "part":
@@ -318,6 +352,7 @@ def load_score(path):
         time_sig = None
         meter = None
         declared = 1
+        divisions = None
         measures = []
         for measure_el in kids(part_el):
             if local(measure_el.tag) != "measure":
@@ -373,7 +408,7 @@ def load_score(path):
                             measure["clefs"][int(number)] = (sign, int(line_text))
                     measure["_divisions"] = divisions
                 elif name == "note":
-                    parsed = _parse_note(item)
+                    parsed = _parse_note(item, divisions, time_sig)
                     if parsed is None:
                         continue
                     if parsed["chord"]:
@@ -456,6 +491,9 @@ def _emit_note(note, sign, line):
     if note["rest"]:
         if note["step"] and note["octave"] is not None:
             index = position_index(note["step"], note["octave"], sign, line)
+        elif note.get("measure_rest") and note["dur"] in ("whole", "double_whole", "quadruple_whole"):
+            # Целая тактовая пауза висит на 4-й линейке, не на середине стана.
+            index = name_to_index("L4")
         else:
             index = 4
     else:
@@ -1277,6 +1315,13 @@ def _debussy_documents():
     return table.column("document_id").to_pylist()
 
 
+# fullpage-0011 — это folio f3 рукописи 12148_btv1b10076394j (Berceuse héroïque).
+# Folio f5 той же рукописи. В учёбу не попадает ни одна система этого document_id.
+NEVER_TRAIN_DOCUMENTS = {
+    "12148_btv1b10076394j",
+}
+
+
 def _convert_debussy(rows):
     folder = SRC / "debussy"
     images = folder / "images"
@@ -1294,7 +1339,7 @@ def _convert_debussy(rows):
             continue
         index_text = stem.split("-")[-1]
         document = documents[int(index_text)] if index_text.isdigit() and int(index_text) < len(documents) else stem
-        split = hash_split(document)
+        split = "test" if document in NEVER_TRAIN_DOCUMENTS else hash_split(document)
         try:
             streams = staff_streams(xml_path)
         except ET.ParseError:
@@ -1364,11 +1409,12 @@ def _convert_baro(rows):
 
 
 def _llinas_part(bar_id):
-    """Имя в архиве — «партия-такт»: 01-13 и 01-13b принадлежат партии 01.
+    """Имя в архиве — «партия-такт» одного мотета: 01-13 и 01-13b — партия 01.
 
-    В архиве ровно шесть таких партий, 01…06. Это партитуры мотета
-    «Laudate Dominum»: у 01-0 над станом написано Tiple Primero, у 04-0 — Tiple 2.
-    Номер такта внутри партии начинается заново. Файла с другой таблицей соответствия нет.
+    Партий ровно шесть, 01…06, мотет «Laudate Dominum». У 01-0 написано
+    Tiple Primero, у 04-0 — Tiple 2. Номер такта внутри партии начинается
+    заново. Отдельной таблицы соответствия нет. Выборку это не режет:
+    весь мотет — один document и одна выборка.
     """
     part, sep, measure = bar_id.partition("-")
     if sep != "-" or len(part) != 2 or not part.isdigit() or not measure:
@@ -1414,74 +1460,97 @@ def _convert_llinas(rows):
     if found != {f"{index:02d}" for index in range(1, 7)}:
         print("Llinàs: нет подтверждённого соответствия такта рукописи, корпус исключён.", flush=True)
         return
+    # Шесть партий — один мотет одного писца. Официальные thresh режут партии
+    # на три выборки. Отложить одну-две партии в тест, оставив остальные в учёбе,
+    # значило бы учить и проверять одну и ту же руку и ту же пьесу. Весь мотет
+    # остаётся в учёбе. Теста Llinàs нет.
     for bar_id, image, tokens, part in pending:
-        document = f"llinas-{part}"
-        # Официальные thresh режут одну партию на три выборки. Выборку задаёт партия.
-        rows.append(_row(f"llinas-{bar_id}", image, tokens, hash_split(document), "llinas", document))
-    print(f"Llinàs: тактов {len(pending)}, партий {len(found)}", flush=True)
+        rows.append(_row(f"llinas-{bar_id}", image, tokens, "train", "llinas", "llinas"))
+    print(f"Llinàs: тактов {len(pending)}, один мотет, весь в учёбе, теста нет", flush=True)
 
 
-def _musicorpus_splits(root):
-    plain = {}
-    book = {}
-    for path in root.rglob("splits*.json"):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        target = book if "book" in path.name else plain
-        for key, pages in data.items():
-            split = {"validation": "val", "valid": "val"}.get(key, key)
-            if split not in ("train", "val", "test") or not isinstance(pages, list):
+def _musicorpus_document(subset, page, meta):
+    """Один шифр — один документ. Официальный splits.json режет страницы одного шифра."""
+    shelf = str((meta or {}).get("shelfmark") or "").strip()
+    if shelf and shelf.lower() not in {"null", "none"}:
+        return f"{subset}:{shelf}"
+    stem, _, suffix = page.rpartition(".")
+    if stem and suffix.isdigit():
+        return f"{subset}:{stem}"
+    return f"{subset}:{page}"
+
+
+def _musicorpus_tokens(xml_bytes):
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError:
+        return None
+    tokens = tokens_from_parts(_parts_from_root(root))
+    if len(tokens) < 2:
+        return None
+    return tokens
+
+
+def _convert_musicorpus_zip(rows, zip_path):
+    import zipfile
+
+    added = 0
+    skipped = 0
+    meta_cache = {}
+    with zipfile.ZipFile(zip_path) as archive:
+        names = archive.namelist()
+        for name in names:
+            parts = name.split("/")
+            if len(parts) < 6 or parts[3] != "Staves" or parts[-1] != "transcription.musicxml":
                 continue
-            for page in pages:
-                target[str(page)] = split
-    plain.update(book)
-    return plain
+            subset, page, staff = parts[1], parts[2], parts[4]
+            image_name = "/".join(parts[:-1] + ["image.jpg"])
+            if image_name not in archive.NameToInfo:
+                skipped += 1
+                continue
+            key = (subset, page)
+            if key not in meta_cache:
+                meta_name = f"musicorpus_v1.0/{subset}/{page}/metadata.json"
+                try:
+                    meta_cache[key] = json.loads(archive.read(meta_name))
+                except (KeyError, json.JSONDecodeError):
+                    meta_cache[key] = {}
+            tokens = _musicorpus_tokens(archive.read(name))
+            if not tokens:
+                skipped += 1
+                continue
+            document = _musicorpus_document(subset, page, meta_cache[key])
+            dest = OUT / "musicorpus" / f"{subset}-{page}-s{staff}.jpg"
+            if not dest.is_file():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(archive.read(image_name))
+            rows.append(
+                _row(
+                    f"musicorpus-{subset}-{page}-s{staff}",
+                    dest,
+                    tokens,
+                    hash_split(document),
+                    "musicorpus",
+                    document,
+                )
+            )
+            added += 1
+            if added % 1000 == 0:
+                print(f"  MusiCorpus: станов {added}", flush=True)
+    documents = {row["document"] for row in rows if row["corpus"] == "musicorpus"}
+    print(
+        f"MusiCorpus: станов {added}, пропуск {skipped}, документов {len(documents)}. "
+        "Выборка по шифру, официальный splits.json не используется: он кладёт страницы одного шифра в разные части.",
+        flush=True,
+    )
 
 
 def _convert_musicorpus(rows):
-    roots = [SRC / "musicorpus" / "unpacked", SRC / "musicorpus"]
-    root = next((item for item in roots if item.is_dir() and any(item.rglob("transcription.musicxml"))), None)
-    if root is None:
-        print("MusiCorpus: архив на диск не скачан, в этой подготовке его нет", flush=True)
+    zip_path = SRC / "musicorpus" / "musicorpus_v1.0.zip"
+    if zip_path.is_file() and zip_path.stat().st_size > 1_000_000:
+        _convert_musicorpus_zip(rows, zip_path)
         return
-    splits = _musicorpus_splits(root)
-    count = 0
-    for xml_path in sorted(root.rglob("transcription.musicxml")):
-        lowered = [part.lower() for part in xml_path.parts]
-        if "staves" not in lowered:
-            continue
-        image = xml_path.with_name("image.jpg")
-        if not image.is_file():
-            image = xml_path.with_name("image.png")
-        if not image.is_file():
-            continue
-        staff_at = lowered.index("staves")
-        page = xml_path.parts[staff_at - 1] if staff_at else xml_path.parent.name
-        split = splits.get(page, hash_split(page))
-        try:
-            streams = staff_streams(xml_path)
-        except ET.ParseError:
-            continue
-        if len(streams) == 1:
-            _part, _staff, tokens = streams[0]
-            rows.append(_row(f"musicorpus-{page}-{xml_path.parent.name}", image, tokens, split, "musicorpus", page))
-            count += 1
-            continue
-        with Image.open(image) as picture:
-            bands = _staff_bands(picture, len(streams))
-            if not bands:
-                continue
-            for (part_no, staff_no, tokens), (top, bottom) in zip(streams, bands):
-                dest = OUT / "musicorpus" / f"{page}-{xml_path.parent.name}-p{part_no}-s{staff_no}.png"
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                picture.crop((0, top, picture.width, bottom)).save(dest)
-                rows.append(
-                    _row(f"musicorpus-{dest.stem}", dest, tokens, split, "musicorpus", page)
-                )
-                count += 1
-    print(f"MusiCorpus: станов {count}", flush=True)
+    print("MusiCorpus: архив на диск не скачан, в этой подготовке его нет", flush=True)
 
 
 def prepare():
@@ -1512,7 +1581,15 @@ def prepare():
     for row in rows:
         bucket = counts.setdefault(row["corpus"], {"train": 0, "val": 0, "test": 0})
         bucket[row["split"]] = bucket.get(row["split"], 0) + 1
-    summary = {"samples": len(rows), "by_corpus": counts, "path": str(out_path)}
+    summary = {
+        "samples": len(rows),
+        "by_corpus": counts,
+        "path": str(out_path),
+        "never_train_documents": sorted(NEVER_TRAIN_DOCUMENTS),
+        "llinas": "one motet, document llinas, all train, no test",
+        "musicorpus": "included by shelfmark, official page split ignored",
+        "jazzmus": "skipped, Hugging Face gated manual, data file HTTP 401",
+    }
     (OUT / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
     return summary

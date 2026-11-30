@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn as nn
-from PIL import Image
+from PIL import Image, ImageOps
 
 from config import CHECKPOINT_DIR, RAW_DIR, SEED
 
@@ -147,14 +147,17 @@ def tokens_of(text):
 
 
 def load_ink(path):
+    """Чернила около 1. Полярность — по рамке кадра, до приведения высоты к 64."""
     image = Image.open(path).convert("L")
+    pixels = np.asarray(image)
+    border = np.concatenate((pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]))
+    if np.median(border) < 128:
+        image = ImageOps.invert(image)
     ratio = HEIGHT / image.height
     width = max(1, int(round(image.width * ratio)))
     image = image.resize((width, HEIGHT), Image.Resampling.BILINEAR)
     gray = np.asarray(image, dtype=np.float32) / 255.0
-    # У PrIMuS ноты чёрные на белой бумаге.
-    ink = 1.0 - gray if float(gray.mean()) > 0.5 else gray
-    return torch.from_numpy(ink).unsqueeze(0)
+    return torch.from_numpy(1.0 - gray).unsqueeze(0)
 
 
 def _keep(name):

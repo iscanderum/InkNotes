@@ -10,13 +10,15 @@
 
 import json
 import os
+import platform
 import random
+import subprocess
 from pathlib import Path
 
 import numpy as np
 import torch
 import torch.nn as nn
-from PIL import Image
+from PIL import Image, ImageOps
 
 SEED = 42
 HEIGHT = 64
@@ -93,13 +95,17 @@ class StaffCRNN(nn.Module):
 
 
 def load_ink(path):
+    """Чернила около 1. Полярность решается по рамке исходного кадра, до ресайза."""
     image = Image.open(path).convert("L")
+    pixels = np.asarray(image)
+    border = np.concatenate((pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]))
+    if np.median(border) < 128:
+        image = ImageOps.invert(image)
     ratio = HEIGHT / image.height
     width = max(1, int(round(image.width * ratio)))
     image = image.resize((width, HEIGHT), Image.Resampling.BILINEAR)
     gray = np.asarray(image, dtype=np.float32) / 255.0
-    ink = 1.0 - gray if float(gray.mean()) > 0.5 else gray
-    return torch.from_numpy(ink).unsqueeze(0)
+    return torch.from_numpy(1.0 - gray).unsqueeze(0)
 
 
 def _read_rows():
@@ -322,6 +328,22 @@ def _atomic_json(path, payload):
     tmp.replace(path)
 
 
+def _provenance():
+    versions = {
+        "python": platform.python_version(),
+        "torch": torch.__version__,
+        "numpy": np.__version__,
+        "pillow": getattr(Image, "__version__", None),
+    }
+    try:
+        git = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=HERE, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+        git = None
+    return {"seed": SEED, "versions": versions, "git": git}
+
+
 def _device():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if device.type == "cuda":
@@ -369,9 +391,10 @@ def train():
     best_ned = 1.1
     best_state = None
     history = []
-    optimizer = None
+    resume_blob = None
     if CHECKPOINT.is_file():
         blob = torch.load(CHECKPOINT, map_location="cpu", weights_only=False)
+        resume_blob = blob
         if blob.get("mini", False) != MINI:
             raise SystemExit("Режим сохранённых весов отличается от текущего.")
         if blob.get("annotation_policy") != ANNOTATION_POLICY:
@@ -383,9 +406,6 @@ def train():
         if vocab == blob.get("vocab"):
             model = StaffCRNN(len(vocab) + 1)
             model.load_state_dict(blob["model"])
-            optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
-            if blob.get("optimizer"):
-                optimizer.load_state_dict(blob["optimizer"])
             done = int(blob.get("epoch", 0))
             best = float(blob.get("best_val_ser", 1.1))
             best_ned = float(blob.get("best_val_ned", 1.1))
@@ -411,16 +431,32 @@ def train():
             model = StaffCRNN(len(vocab) + 1)
             print(f"весов этапа 3 нет рядом, учусь с нуля, словарь {len(vocab)}", flush=True)
     model = model.to(device)
-    if optimizer is not None:
-        # После переноса на устройство параметры другие, состояние оптимизатора то же.
-        saved = optimizer.state_dict()
-        optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
-        optimizer.load_state_dict(saved)
-    else:
-        came_from_stage3 = _stage3_path() is not None or CHECKPOINT.is_file()
-        lr = 1e-4 if came_from_stage3 else 1e-3
-        optimizer = torch.optim.Adam(model.parameters(), lr=lr)
-        print(f"шаг обучения {lr}", flush=True)
+    came_from_stage3 = _stage3_path() is not None or CHECKPOINT.is_file()
+    lr = 1e-4 if came_from_stage3 else 1e-3
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, EPOCHS))
+    if resume_blob is not None:
+        blob = resume_blob
+        saved_scheduler = blob.get("scheduler") or {}
+        if blob.get("optimizer") and saved_scheduler.get("T_max") == EPOCHS:
+            try:
+                optimizer.load_state_dict(blob["optimizer"])
+                scheduler.load_state_dict(saved_scheduler)
+                print("AdamW и расписание шага восстановлены из весов.", flush=True)
+            except (ValueError, RuntimeError, KeyError) as exc:
+                print(f"Состояние AdamW не подошло ({exc.__class__.__name__}). Шаг начинается заново.", flush=True)
+        elif blob.get("optimizer") or saved_scheduler:
+            planned = saved_scheduler.get("T_max")
+            if planned not in (None, EPOCHS):
+                print(
+                    f"Расписание в весах рассчитано на {planned} эпох, сейчас {EPOCHS}. Шаг начинается заново.",
+                    flush=True,
+                )
+            else:
+                print("В файле весов нет пары AdamW и расписания. Шаг начинается заново.", flush=True)
+        else:
+            print("В файле весов нет состояния AdamW. Шаг и расписание начинаются заново.", flush=True)
+    print(f"шаг обучения {lr}, AdamW, косинус на {EPOCHS} эпох", flush=True)
     if done >= EPOCHS:
         print(f"уже сделано {done} из {EPOCHS}", flush=True)
         evaluate()
@@ -447,6 +483,7 @@ def train():
             f"проверка SER {val_ser:.1%} OMR-NED {val_ned:.1%} ({val_seen}, пропуск {val_skipped})",
             flush=True,
         )
+        scheduler.step()
         state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
         if val_ser < best:
             best = val_ser
@@ -458,6 +495,8 @@ def train():
                 "model": state,
                 "best_model": best_state,
                 "optimizer": optimizer.state_dict(),
+                "scheduler": scheduler.state_dict(),
+                "provenance": _provenance(),
                 "epoch": epoch,
                 "best_val_ser": best,
                 "best_val_ned": best_ned,
@@ -487,6 +526,8 @@ def _write_metrics(epoch, best, best_ned, history, test, vocab):
             "test": test,
             "checkpoint": str(CHECKPOINT),
             "vocab": len(vocab) if vocab is not None else None,
+            "device": _device()[0].type,
+            "provenance": _provenance(),
         },
     )
 
@@ -527,6 +568,8 @@ def evaluate():
             "test": test,
             "checkpoint": str(CHECKPOINT),
             "vocab": len(vocab),
+            "device": name,
+            "provenance": blob.get("provenance") or _provenance(),
         }
     )
     _atomic_json(METRICS, metrics)

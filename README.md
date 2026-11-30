@@ -31,7 +31,9 @@ python staff_reader.py train --full --epochs 25
 python staff_reader.py eval
 ```
 
-Первая строка обучения должна назвать видеокарту. Если там «процессор», сборка CUDA не встала. Архивы в git не коммитятся. MusicXML эта сеть не пишет.
+Первая строка обучения должна назвать видеокарту. Если там «процессор», сборка CUDA не встала. Архивы в git не коммитятся. Сама сеть этапа 3 по-прежнему отвечает токенами, а не файлом редактора.
+
+Этап 4а дообучает ту же сеть на открытых рукописях. Ноутбук `notebooks/stage4_colab_standalone.ipynb` сам качает данные в `/content` (не на Диск), берёт веса `staff_crnn.pt` из `MyDrive/InkNotes` и пишет туда только `staff_crnn_stage4.pt` и `metrics_stage4.json`. Рядом `score_exchange.py` переводит распознанные токены в MusicXML для Sibelius и обратно, а ещё в MIDI, MEI, kern, ABC, LilyPond и PDF.
 
 Сеть нарочно маленькая. Она слабее моделей из статей, зато весь путь — от штриха пера до ответа — помещается в несколько коротких файлов и запускается на обычном компьютере или в Google Colab.
 
@@ -58,6 +60,11 @@ python staff_reader.py eval
 | `symbol_detector.py` | Обучаемый детектор знаков на целой странице MUSCIMA++ |
 | `staff_reader.py` | Чтение одного стана целиком (PrIMuS), метрики SER и OMR-NED |
 | `notebooks/staff_reader_colab_standalone.ipynb` | То же обучение целиком внутри Colab, без клонирования репозитория |
+| `stage4_convert.py` | Рукописи этапа 4а в токены стана, без утечки рукописи в тест |
+| `hand_synth.py` | Синтетические станы шести почерков |
+| `stage4_train.py` | Дообучение с весов этапа 3, новые токены дописываются в словарь |
+| `notebooks/stage4_colab_standalone.ipynb` | То же на T4: данные в `/content`, на Диске только веса и метрики |
+| `score_exchange.py` | Токены ↔ MusicXML, MIDI, MEI, kern, ABC, LilyPond, PDF |
 | `STRATEGY.md` | План: страница, потом чтение стана, выгрузка в Sibelius позже |
 | `docs/DATA_SOURCES.md` | Откуда брать данные по этапам и какие у них лицензии |
 | `docs/MANUSCRIPTS_ONLINE.md` | Каталог открытых рукописей: с расшифровкой и без |

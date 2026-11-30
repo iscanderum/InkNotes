@@ -2,3 +2,6 @@ torch>=2.1
 pillow>=10.0
 numpy>=1.24
 pymupdf>=1.24
+music21>=9.1
+partitura>=1.6
+verovio>=4.1

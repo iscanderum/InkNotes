@@ -193,8 +193,11 @@ def main():
     print(f"Обучение: {n_train} картинок, проверка: {n_val}")
 
     model = NoteCNN().to(device)
+    previous = None
     if args.resume and CHECKPOINT_PATH.is_file():
         previous = torch.load(CHECKPOINT_PATH, map_location=device, weights_only=False)
+        if previous.get("classes") != CLASS_SLUGS or previous.get("image_size") != IMAGE_SIZE:
+            raise SystemExit("Классы или размер входа в весах не совпадают с config.py. Запустите без --resume.")
         model.load_state_dict(previous["state_dict"])
         print(f"Продолжаю с эпохи {previous.get('epoch')}, проверка тогда была {previous.get('val_accuracy', 0):.1%}")
     params = sum(p.numel() for p in model.parameters())
@@ -202,14 +205,28 @@ def main():
     criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
+    if previous is not None and "optimizer" in previous and "scheduler" in previous:
+        if previous["scheduler"].get("T_max") != args.epochs:
+            raise SystemExit(
+                f"Расписание в весах рассчитано на {previous['scheduler'].get('T_max')} эпох, "
+                f"сейчас {args.epochs}. Запустите без --resume."
+            )
+        optimizer.load_state_dict(previous["optimizer"])
+        scheduler.load_state_dict(previous["scheduler"])
+        print("AdamW и расписание шага восстановлены из весов.")
+    elif previous is not None:
+        print("В файле весов нет состояния AdamW. Шаг и расписание начинаются заново.")
 
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     best = -1.0
     best_epoch = 0
-    if args.resume and CHECKPOINT_PATH.is_file() and not args.reset_best:
+    start_epoch = 1
+    if previous is not None and not args.reset_best:
         # Не затирать уже сохранённую проверку более слабой эпохой.
         best = float(previous.get("val_accuracy", -1.0))
         best_epoch = int(previous.get("epoch") or 0)
+        if "scheduler" in previous:
+            start_epoch = best_epoch + 1
     history = []
 
     def publish(running):
@@ -230,7 +247,10 @@ def main():
         )
 
     publish(True)
-    for epoch in range(1, args.epochs + 1):
+    if start_epoch > args.epochs:
+        print(f"Уже сделано {start_epoch - 1} из {args.epochs}")
+        return
+    for epoch in range(start_epoch, args.epochs + 1):
         print(f"Эпоха {epoch}/{args.epochs} считается...", flush=True)
 
         def on_batch(batch_index, n_batches, run_loss, run_acc, seen, total):
@@ -267,6 +287,8 @@ def main():
                     "epochs_ran": args.epochs,
                     "lr": args.lr,
                     "batch_size": args.batch_size,
+                    "optimizer": optimizer.state_dict(),
+                    "scheduler": scheduler.state_dict(),
                 },
                 args.save,
             )

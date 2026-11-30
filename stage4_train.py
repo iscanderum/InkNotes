@@ -23,9 +23,10 @@ HEIGHT = 64
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("INKNOTES_STAGE4_DATA", HERE / "data" / "raw" / "stage4" / "prepared"))
 OUT = Path(os.environ.get("INKNOTES_STAGE4_OUT", HERE / "checkpoints"))
-CHECKPOINT = OUT / "staff_crnn_stage4.pt"
-METRICS = OUT / "metrics_stage4.json"
 MINI = os.environ.get("INKNOTES_MINI") == "1"
+CHECKPOINT = OUT / ("staff_crnn_stage4_mini.pt" if MINI else "staff_crnn_stage4.pt")
+METRICS = OUT / ("metrics_stage4_mini.json" if MINI else "metrics_stage4.json")
+ANNOTATION_POLICY = "monophonic-ctc-v1"
 EPOCHS = int(os.environ.get("INKNOTES_EPOCHS", "1" if MINI else "12"))
 
 
@@ -79,13 +80,15 @@ class StaffCRNN(nn.Module):
         self.rnn = nn.GRU(96 * 8, 192, batch_first=True, bidirectional=True)
         self.head = nn.Linear(384, n_symbols)
 
-    def forward(self, image):
+    def forward(self, image, lengths):
         feat = self.conv(image)
         if feat.shape[2] != 8:
             raise RuntimeError(f"высота карты {feat.shape[2]}, ждала 8")
         batch, channels, _, time = feat.shape
         feat = feat.permute(0, 3, 1, 2).reshape(batch, time, channels * 8)
-        seq, _ = self.rnn(feat)
+        packed = nn.utils.rnn.pack_padded_sequence(feat, lengths, batch_first=True, enforce_sorted=False)
+        seq, _ = self.rnn(packed)
+        seq, _ = nn.utils.rnn.pad_packed_sequence(seq, batch_first=True, total_length=time)
         return self.head(seq)
 
 
@@ -104,17 +107,36 @@ def _read_rows():
     if not path.is_file():
         raise SystemExit(f"Нет {path}. Сначала: python stage4_convert.py prepare")
     rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    excluded = 0
+    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
-        row = json.loads(line)
-        image = Path(row["image"])
-        if not image.is_absolute():
-            image = (path.parent / image).resolve()
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise SystemExit(f"{path}:{line_no}: некорректный JSON: {exc.msg}") from exc
+        fields = ("id", "image", "corpus", "document", "split")
+        if not isinstance(row, dict) or any(
+            not isinstance(row.get(key), str) or not row[key].strip() for key in fields
+        ):
+            raise SystemExit(f"{path}:{line_no}: отсутствуют обязательные поля образца.")
+        tokens = row.get("tokens")
+        if not isinstance(tokens, list) or not tokens or any(
+            not isinstance(token, str) or not token.strip() for token in tokens
+        ):
+            raise SystemExit(f"{path}:{line_no}: {row['id']}: нужен непустой список токенов.")
+        if row["split"] not in ("train", "val", "test"):
+            raise SystemExit(f"{path}:{line_no}: {row['id']}: неизвестная выборка {row['split']!r}.")
+        image = (path.parent / row["image"]).resolve()
+        if not image.is_file():
+            raise SystemExit(f"{path}:{line_no}: {row['id']}: нет картинки {image}.")
+        if any(token.startswith("voice.") for token in tokens):
+            excluded += 1
+            continue
         row["image"] = image
-        row["tokens"] = list(row["tokens"])
-        if image.is_file() and row["tokens"]:
-            rows.append(row)
+        rows.append(row)
+    if excluded:
+        print(f"Исключено многоголосных станов с разметкой по голосам: {excluded}.", flush=True)
     if not rows:
         raise SystemExit(f"В {path} нет пригодных образцов")
     return rows
@@ -200,17 +222,22 @@ def collate(items):
     return images, torch.tensor(lengths), torch.tensor(targets, dtype=torch.long), torch.tensor(target_lengths)
 
 
-def decode(logits):
+def decode(logits, lengths):
     rows = []
-    for row in logits.argmax(dim=-1).tolist():
+    for row, length in zip(logits.argmax(dim=-1).tolist(), lengths):
         text = []
         previous = 0
-        for index in row:
+        for index in row[:length]:
             if index != 0 and index != previous:
                 text.append(index)
             previous = index
         rows.append(text)
     return rows
+
+
+def ctc_steps(tokens):
+    repeats = sum(left == right for left, right in zip(tokens, tokens[1:]))
+    return len(tokens) + repeats
 
 
 def run_epoch(model, rows, vocab, optimizer, device, batch_size):
@@ -220,7 +247,7 @@ def run_epoch(model, rows, vocab, optimizer, device, batch_size):
     order = rows[:]
     if train:
         random.shuffle(order)
-    criterion = nn.CTCLoss(blank=0, zero_infinity=True)
+    criterion = nn.CTCLoss(blank=0)
     total = 0.0
     steps = 0
     skipped = 0
@@ -231,11 +258,11 @@ def run_epoch(model, rows, vocab, optimizer, device, batch_size):
         raw = []
         chunk_corpora = []
         for row in chunk:
+            if train and any(token not in ids for token in row["tokens"]):
+                raise SystemExit(f"Разметка учебного стана {row['id']} содержит токен вне словаря.")
             seq = [ids[token] for token in row["tokens"] if token in ids]
-            if not seq:
-                continue
             image = _load_rows_image(row)
-            if _conv_length(image.shape[-1]) < len(seq):
+            if train and _conv_length(image.shape[-1]) < ctc_steps(seq):
                 skipped += 1
                 continue
             items.append((image, seq))
@@ -245,27 +272,30 @@ def run_epoch(model, rows, vocab, optimizer, device, batch_size):
             continue
         images, lengths, targets, target_lengths = collate(items)
         images = images.to(device)
-        lengths = lengths.to(device)
-        targets = targets.to(device)
-        target_lengths = target_lengths.to(device)
-        logits = model(images)
-        log_probs = torch.log_softmax(logits, dim=-1).permute(1, 0, 2)
-        loss = criterion(log_probs, targets, lengths, target_lengths)
+        logits = model(images, lengths)
         if train:
+            log_probs = torch.log_softmax(logits, dim=-1).permute(1, 0, 2)
+            loss = criterion(log_probs, targets.to(device), lengths, target_lengths)
+            if not torch.isfinite(loss).item():
+                raise SystemExit("CTC вернула NaN или бесконечность. Веса этого шага не обновлены.")
             optimizer.zero_grad()
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0, error_if_nonfinite=True)
             optimizer.step()
-        total += float(loss.detach())
-        steps += 1
-        if train and (steps == 1 or steps % 10 == 0):
-            print(f"  шаг {steps}, loss {float(loss.detach()):.3f}", flush=True)
+            total += float(loss.detach())
+            steps += 1
+            if steps == 1 or steps % 10 == 0:
+                print(f"  шаг {steps}, loss {float(loss.detach()):.3f}", flush=True)
+        if not train and not torch.isfinite(logits).all().item():
+            raise SystemExit("Модель вернула NaN или бесконечность при оценке.")
         with torch.inference_mode():
-            pred = decode(logits.detach().cpu())
+            pred = decode(logits.detach().cpu(), lengths.tolist())
         for guess, gold, corpus in zip(pred, raw, chunk_corpora):
             guessed.append([vocab[index - 1] for index in guess if 0 < index <= len(vocab)])
             truth.append(gold)
             corpora.append(corpus)
+    if not truth:
+        raise SystemExit(f"Не обработано ни одного стана. Пропущено: {skipped}.")
     ser, ned = sequence_scores(guessed, truth)
     by_corpus = {}
     for corpus in sorted(set(corpora)):
@@ -300,11 +330,19 @@ def _device():
     return device, "процессор"
 
 
-def _leak_check(train_rows, test_rows):
-    train_docs = {(row["corpus"], row["document"]) for row in train_rows}
-    leaked = [row for row in test_rows if (row["corpus"], row["document"]) in train_docs]
-    if leaked:
-        raise SystemExit(f"тест пересекается с учёбой: {leaked[0]['document']}")
+def _leak_check(*splits):
+    documents = {}
+    images = {}
+    for rows in splits:
+        for row in rows:
+            key = row["corpus"], row["document"]
+            split = row["split"]
+            previous = documents.setdefault(key, split)
+            if previous != split:
+                raise SystemExit(f"Документ {key} находится и в {previous}, и в {split}.")
+            previous = images.setdefault(row["image"], split)
+            if previous != split:
+                raise SystemExit(f"Изображение {row['image']} находится и в {previous}, и в {split}.")
 
 
 def train():
@@ -319,8 +357,8 @@ def train():
     print(f"Устройство: {name} ({device}), пачка {batch_size}, эпох {EPOCHS}, мини {MINI}", flush=True)
     rows = _read_rows()
     train_rows, val_rows, test_rows = _split_rows(rows)
-    _leak_check(train_rows, test_rows)
-    if not train_rows or not val_rows:
+    _leak_check(train_rows, val_rows, test_rows)
+    if not train_rows or not val_rows or not test_rows:
         raise SystemExit(f"пустая выборка: учёба {len(train_rows)}, проверка {len(val_rows)}, тест {len(test_rows)}")
     print(
         f"станов: учёба {len(train_rows)}, проверка {len(val_rows)}, тест {len(test_rows)}",
@@ -334,6 +372,13 @@ def train():
     optimizer = None
     if CHECKPOINT.is_file():
         blob = torch.load(CHECKPOINT, map_location="cpu", weights_only=False)
+        if blob.get("mini", False) != MINI:
+            raise SystemExit("Режим сохранённых весов отличается от текущего.")
+        if blob.get("annotation_policy") != ANNOTATION_POLICY:
+            raise SystemExit(
+                "Эти веса этапа 4а получены до проверки разметки. "
+                "Для нового обучения укажите отдельную папку INKNOTES_STAGE4_OUT."
+            )
         vocab = _vocab_from(train_rows, blob.get("vocab"))
         if vocab == blob.get("vocab"):
             model = StaffCRNN(len(vocab) + 1)
@@ -378,7 +423,7 @@ def train():
         print(f"шаг обучения {lr}", flush=True)
     if done >= EPOCHS:
         print(f"уже сделано {done} из {EPOCHS}", flush=True)
-        _write_metrics(done, best, best_ned, history, None, vocab)
+        evaluate()
         return
     for epoch in range(done + 1, EPOCHS + 1):
         random.seed(SEED + epoch)
@@ -421,6 +466,7 @@ def train():
                 "mini": MINI,
                 "device": name,
                 "stage": 4,
+                "annotation_policy": ANNOTATION_POLICY,
             },
         )
         _write_metrics(epoch, best, best_ned, history, None, vocab)
@@ -450,9 +496,12 @@ def evaluate():
         raise SystemExit(f"Нет весов {CHECKPOINT}")
     blob = torch.load(CHECKPOINT, map_location="cpu", weights_only=False)
     rows = _read_rows()
-    _train_rows, _val_rows, test_rows = _split_rows(rows)
+    train_rows, val_rows, test_rows = _split_rows(rows)
+    _leak_check(train_rows, val_rows, test_rows)
     device, name = _device()
     batch_size = 16 if device.type == "cuda" else 4
+    if blob.get("mini", False) != MINI:
+        raise SystemExit("Режим сохранённых весов отличается от текущего.")
     vocab = blob["vocab"]
     model = StaffCRNN(len(vocab) + 1).to(device)
     model.load_state_dict(blob.get("best_model") or blob["model"])

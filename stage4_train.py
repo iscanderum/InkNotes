@@ -866,6 +866,30 @@ def _scores(guessed, truth, corpora, vocab):
     return ser, ned, by_corpus
 
 
+def _clip_and_step(model, optimizer, scaler, use_amp):
+    """Clip, then step. A non-finite norm must not kill the run.
+
+    With AMP, unscale records inf before the clip. scaler.step then skips
+    the update and scaler.update lowers the scale, so the next step can
+    be finite. Raising here restarted the whole epoch from step 0.
+    """
+    if use_amp:
+        scaler.unscale_(optimizer)
+    grad_norm = torch.nn.utils.clip_grad_norm_(
+        model.parameters(), 5.0, error_if_nonfinite=False
+    )
+    finite = bool(torch.isfinite(grad_norm).item())
+    if use_amp:
+        scaler.step(optimizer)
+        scaler.update()
+    elif finite:
+        optimizer.step()
+    if not finite:
+        note = "масштаб AMP уменьшен" if use_amp else "шаг AdamW не сделан"
+        print(f"  шаг оптимизатора пропущен: норма градиента не конечна, {note}", flush=True)
+    return finite
+
+
 def _run_pass(
     model, rows, vocab, optimizer, scaler, device, batch_size, budget, accum,
     epoch, micro_start, device_name, watchdog, phase, bundle=None,
@@ -917,14 +941,7 @@ def _run_pass(
                         print(f"  предупреждение: шаг {micro} занял {took:.0f} с", flush=True)
                     total += float(loss.detach())
                     if pending == accum:
-                        if use_amp:
-                            scaler.unscale_(optimizer)
-                            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0, error_if_nonfinite=True)
-                            scaler.step(optimizer)
-                            scaler.update()
-                        else:
-                            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0, error_if_nonfinite=True)
-                            optimizer.step()
+                        _clip_and_step(model, optimizer, scaler, use_amp)
                         optimizer.zero_grad(set_to_none=True)
                         pending = 0
                         opt_steps += 1
@@ -968,14 +985,7 @@ def _run_pass(
     finally:
         _shutdown(loader)
     if train_mode and pending:
-        if use_amp:
-            scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0, error_if_nonfinite=True)
-            scaler.step(optimizer)
-            scaler.update()
-        else:
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0, error_if_nonfinite=True)
-            optimizer.step()
+        _clip_and_step(model, optimizer, scaler, use_amp)
         optimizer.zero_grad(set_to_none=True)
     if not truth:
         raise SystemExit(f"Не обработано ни одного стана на фазе {phase}.")

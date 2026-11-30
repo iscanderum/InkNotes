@@ -1,8 +1,8 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 13:21:03 -05:00 (America/Toronto)
+- Updated: 2026-11-30 13:28:12 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
-- Epoch: 14 / 25 (in progress)
+- Epoch: 15 / 25 (in progress)
 - Step: about 9855 batches per epoch
 - Train loss: 0.029
 - Train SER: 0.9%
@@ -11,8 +11,8 @@
 - Val SER: 1.4%
 - Val OMR-NED: 0.9%
 - Seconds per step: 1.071 (latest finished epoch wall time, validation included, / train batches)
-- ETA: about 35 h 10 min for the remaining epochs at the latest epoch's pace
-- GPU: 46% , 734 MiB / 4096 MiB
+- ETA: about 32 h 14 min for the remaining epochs at the latest epoch's pace
+- GPU: 42% , 626 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
@@ -35,13 +35,13 @@ The log line has no timer. Times below are from the best-weight file: created wh
 | 10/25 | 0.031 | 0.9% | 0.6% | 78839 | 1 | 1.3% | 0.9% | 4398 | — | — |
 | 11/25 | 0.030 | 0.9% | 0.6% | 78839 | 1 | 1.3% | 0.9% | 4398 | — | — |
 | 12/25 | 0.029 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 0.9% | 4398 | — | — |
-| 13/25 | 0.029 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 0.9% | 4398 | 2026-11-30 12:46:00 | 2 h 55 min after the previous checkpoint |
+| 13/25 | 0.029 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 0.9% | 4398 | — | — |
+| 14/25 | 0.029 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 0.9% | 4398 | 2026-11-30 12:46:00 | 2 h 55 min after the previous checkpoint |
 
 
 ## Recent log
 
 ```
-Requirement already satisfied: networkx in .\.venv\Lib\site-packages (from torch) (3.7)
 Requirement already satisfied: jinja2 in .\.venv\Lib\site-packages (from torch) (3.1.6)
 Requirement already satisfied: fsspec in .\.venv\Lib\site-packages (from torch) (2026.9.0)
 Requirement already satisfied: setuptools in .\.venv\Lib\site-packages (from torch) (78.1.0)
@@ -71,4 +71,5 @@ Heartbeat: [user]\InkNotes\checkpoints\progress.json
 эпоха 11/25  loss 0.030  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.3% OMR-NED 0.9% (4398, пропуск 0)
 эпоха 12/25  loss 0.029  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 0.9% (4398, пропуск 0)
 эпоха 13/25  loss 0.029  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 0.9% (4398, пропуск 0)
+эпоха 14/25  loss 0.029  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 0.9% (4398, пропуск 0)
 ```

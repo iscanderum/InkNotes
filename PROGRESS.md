@@ -1,6 +1,6 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 14:20:49 -05:00 (America/Toronto)
+- Updated: 2026-11-30 14:21:03 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
 - Epoch: 20 / 25 (in progress)
 - Step: about 9855 batches per epoch
@@ -12,7 +12,7 @@
 - Val OMR-NED: 1.0%
 - Seconds per step: 1.071 (latest finished epoch wall time, validation included, / train batches)
 - ETA: about 17 h 35 min for the remaining epochs at the latest epoch's pace
-- GPU: 43% , 777 MiB / 4096 MiB
+- GPU: 49% , 793 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.

@@ -13,7 +13,7 @@ python symbol_detector.py eval
 
 Писатели 41–50 в обучение не входят. Картинки и XML лежат в `data/` и в git не коммитятся: у MUSCIMA++ лицензия CC BY-NC-SA. Список источников — `docs/DATA_SOURCES.md`.
 
-Чтение целого стана (этап 3) — отдельная сеть. На процессоре она только пробуется. Полное обучение PrIMuS, Camera-PrIMuS, GrandStaff и OLiMPiC рассчитано на видеокарту NVIDIA или Colab, ноутбук `notebooks/staff_reader_colab.ipynb`.
+Чтение целого стана (этап 3) — отдельная сеть. На процессоре она только пробуется. Полное обучение PrIMuS на T4 — ноутбук `notebooks/staff_reader_colab_standalone.ipynb`: репозиторий закрытый, поэтому код лежит внутри ноутбука, архив качается по открытой ссылке, веса и метрики пишутся в `MyDrive/InkNotes` и переживают обрыв сессии.
 
 ```bash
 python staff_reader.py fetch --corpus primus
@@ -57,6 +57,7 @@ python staff_reader.py eval
 | `page_detect.py` | Станы и знаки правилом по кускам чернил, без высоты |
 | `symbol_detector.py` | Обучаемый детектор знаков на целой странице MUSCIMA++ |
 | `staff_reader.py` | Чтение одного стана целиком (PrIMuS), метрики SER и OMR-NED |
+| `notebooks/staff_reader_colab_standalone.ipynb` | То же обучение целиком внутри Colab, без клонирования репозитория |
 | `STRATEGY.md` | План: страница, потом чтение стана, выгрузка в Sibelius позже |
 | `docs/DATA_SOURCES.md` | Откуда брать данные по этапам и какие у них лицензии |
 | `notebooks/inknotes_colab.ipynb` | Те же шаги одной кнопкой в Colab |

@@ -1,8 +1,8 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 11:36:03 -05:00 (America/Toronto)
+- Updated: 2026-11-30 11:51:03 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
-- Epoch: 4 / 25
+- Epoch: 5 / 25 (in progress)
 - Step: about 9855 batches per epoch
 - Train loss: 0.048
 - Train SER: 1.2%
@@ -12,8 +12,8 @@
 - Val OMR-NED: 1.0%
 - Seconds per step: 0.570 (latest finished epoch wall time, validation included, / train batches)
 - ETA: about 32 h 46 min for the remaining epochs at the latest epoch's pace
-- GPU: 28% , 315 MiB / 4096 MiB
-- Training process: not running
+- GPU: 46% , 700 MiB / 4096 MiB
+- Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
 
@@ -32,6 +32,7 @@ The log line has no timer. Times below are from the best-weight file: created wh
 ## Recent log
 
 ```
+|    0   N/A  N/A           17052    C+G   ...al\Programs\cursor\Cursor.exe      N/A      |
 |    0   N/A  N/A           17184    C+G   ...Browser\Application\brave.exe      N/A      |
 +-----------------------------------------------------------------------------------------+
 Installing PyTorch CUDA wheel (cu124, then cu121 if cu124 is unavailable)
@@ -60,6 +61,5 @@ Heartbeat: [user]\InkNotes\checkpoints\progress.json
 уже есть [user]\InkNotes\data\raw\primus\primus.tgz
 Устройство: NVIDIA GeForce RTX 3050 Laptop GPU (cuda), пачка 8
 станов: учёба 78840, проверка 4398, тест 4440, знаков в словаре 755
-продолжаю с эпохи 4, проверка SER 1.6%
-эпоха 4/25  loss 0.048  учёба SER 1.2% OMR-NED 0.8% (78839, пропуск 1)  проверка SER 1.5% OMR-NED 1.0% (4398, пропуск 0)
+продолжаю с эпохи 5, проверка SER 1.5%
 ```

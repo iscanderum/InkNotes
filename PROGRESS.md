@@ -1,6 +1,6 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 16:36:02 -05:00 (America/Toronto)
+- Updated: 2026-11-30 16:51:02 -05:00 (America/Toronto)
 - Stage: between 3 and 4a
 - Epoch: —
 - Step: —
@@ -12,7 +12,7 @@
 - Val OMR-NED: —
 - Seconds per step: —
 - ETA: stage 4a has not started
-- GPU: 0% , 321 MiB / 4096 MiB
+- GPU: 0% , 320 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
@@ -22,34 +22,34 @@ This file is the only training output published from the laptop. Datasets, scans
 ## Recent log
 
 ```
-  musicorpus_v1.0.zip: 5577 / 15096 МБ
-  musicorpus_v1.0.zip: 5664 / 15096 МБ
-  musicorpus_v1.0.zip: 5767 / 15096 МБ
-  musicorpus_v1.0.zip: 5861 / 15096 МБ
-  musicorpus_v1.0.zip: 5946 / 15096 МБ
-  musicorpus_v1.0.zip: 6015 / 15096 МБ
-  musicorpus_v1.0.zip: 6073 / 15096 МБ
-  musicorpus_v1.0.zip: 6146 / 15096 МБ
-  musicorpus_v1.0.zip: 6199 / 15096 МБ
-  musicorpus_v1.0.zip: 6287 / 15096 МБ
-  musicorpus_v1.0.zip: 6338 / 15096 МБ
-  musicorpus_v1.0.zip: 6399 / 15096 МБ
-  musicorpus_v1.0.zip: 6498 / 15096 МБ
-  musicorpus_v1.0.zip: 6605 / 15096 МБ
-  musicorpus_v1.0.zip: 6699 / 15096 МБ
-  musicorpus_v1.0.zip: 6783 / 15096 МБ
-  musicorpus_v1.0.zip: 6872 / 15096 МБ
-  musicorpus_v1.0.zip: 6947 / 15096 МБ
-  musicorpus_v1.0.zip: 7007 / 15096 МБ
-  musicorpus_v1.0.zip: 7102 / 15096 МБ
-  musicorpus_v1.0.zip: 7230 / 15096 МБ
-  musicorpus_v1.0.zip: 7313 / 15096 МБ
-  musicorpus_v1.0.zip: 7373 / 15096 МБ
-  musicorpus_v1.0.zip: 7432 / 15096 МБ
-  musicorpus_v1.0.zip: 7533 / 15096 МБ
-  musicorpus_v1.0.zip: 7572 / 15096 МБ
-  musicorpus_v1.0.zip: 7640 / 15096 МБ
-  musicorpus_v1.0.zip: 7709 / 15096 МБ
-  musicorpus_v1.0.zip: 7780 / 15096 МБ
-  musicorpus_v1.0.zip: 7836 / 15096 МБ
+  musicorpus_v1.0.zip: 9833 / 15096 МБ
+  musicorpus_v1.0.zip: 9924 / 15096 МБ
+  musicorpus_v1.0.zip: 9986 / 15096 МБ
+  musicorpus_v1.0.zip: 10058 / 15096 МБ
+  musicorpus_v1.0.zip: 10139 / 15096 МБ
+  musicorpus_v1.0.zip: 10210 / 15096 МБ
+  musicorpus_v1.0.zip: 10296 / 15096 МБ
+  musicorpus_v1.0.zip: 10381 / 15096 МБ
+  musicorpus_v1.0.zip: 10450 / 15096 МБ
+  musicorpus_v1.0.zip: 10538 / 15096 МБ
+  musicorpus_v1.0.zip: 10599 / 15096 МБ
+  musicorpus_v1.0.zip: 10636 / 15096 МБ
+  musicorpus_v1.0.zip: 10687 / 15096 МБ
+  musicorpus_v1.0.zip: 10737 / 15096 МБ
+  musicorpus_v1.0.zip: 10800 / 15096 МБ
+  musicorpus_v1.0.zip: 10873 / 15096 МБ
+  musicorpus_v1.0.zip: 10929 / 15096 МБ
+  musicorpus_v1.0.zip: 10971 / 15096 МБ
+  musicorpus_v1.0.zip: 11010 / 15096 МБ
+  musicorpus_v1.0.zip: 11051 / 15096 МБ
+  musicorpus_v1.0.zip: 11102 / 15096 МБ
+  musicorpus_v1.0.zip: 11170 / 15096 МБ
+  musicorpus_v1.0.zip: 11248 / 15096 МБ
+  musicorpus_v1.0.zip: 11302 / 15096 МБ
+  musicorpus_v1.0.zip: 11360 / 15096 МБ
+  musicorpus_v1.0.zip: 11422 / 15096 МБ
+  musicorpus_v1.0.zip: 11472 / 15096 МБ
+  musicorpus_v1.0.zip: 11525 / 15096 МБ
+  musicorpus_v1.0.zip: 11596 / 15096 МБ
+  musicorpus_v1.0.zip: 11663 / 15096 МБ
 ```

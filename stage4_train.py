@@ -32,7 +32,7 @@ HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("INKNOTES_STAGE4_DATA", HERE / "data" / "raw" / "stage4" / "prepared"))
 OUT = Path(os.environ.get("INKNOTES_STAGE4_OUT", HERE / "checkpoints"))
 MINI = os.environ.get("INKNOTES_MINI") == "1"
-_STEM = "staff_crnn_stage4_mini" if MINI else "staff_crnn_stage4"
+_STEM = os.environ.get("INKNOTES_STEM") or ("staff_crnn_stage4_mini" if MINI else "staff_crnn_stage4")
 CHECKPOINT = OUT / f"{_STEM}.pt"
 BEST_PATH = OUT / f"{_STEM}_best.pt"
 STEP_PATH = OUT / f"{_STEM}_step.pt"
@@ -720,6 +720,18 @@ def _use_amp(device):
     return device.type == "cuda" and os.environ.get("INKNOTES_AMP", "1") != "0"
 
 
+def _hold_bn(model):
+    """Batch-norm stats from stage 3 stay put. A microbatch of 4 was rewriting them."""
+    if os.environ.get("INKNOTES_FREEZE_BN") != "1":
+        return model
+    for module in model.modules():
+        if isinstance(module, nn.BatchNorm2d):
+            module.eval()
+            for param in module.parameters():
+                param.requires_grad_(False)
+    return model
+
+
 def _payload(model, optimizer, scheduler, scaler, epoch, micro, finished, best, best_ned, best_state, vocab, history, device_name):
     state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
     if best_state is None:
@@ -815,9 +827,15 @@ def _prepare_model(train_rows, device):
             model = StaffCRNN(len(vocab) + 1)
             print(f"весов этапа 3 нет рядом, учусь с нуля, словарь {len(vocab)}", flush=True)
     model = model.to(device)
+    _hold_bn(model)
     came = resume is not None or _stage3_path() is not None
-    lr = 1e-4 if came else 1e-3
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    if os.environ.get("INKNOTES_LR"):
+        lr = float(os.environ["INKNOTES_LR"])
+    else:
+        lr = 1e-4 if came else 1e-3
+    trainable = [param for param in model.parameters() if param.requires_grad]
+    optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=1e-4)
+    print(f"шаг обучения {lr:g}, batch-norm заморожен {os.environ.get('INKNOTES_FREEZE_BN') == '1'}", flush=True)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, EPOCHS))
     scaler = torch.amp.GradScaler("cuda", enabled=_use_amp(device))
     if resume is not None and resume.get("optimizer") and (resume.get("scheduler") or {}).get("T_max") == EPOCHS:
@@ -896,6 +914,7 @@ def _run_pass(
 ):
     train_mode = optimizer is not None
     model.train(train_mode)
+    _hold_bn(model)
     use_amp = _use_amp(device)
     loader, n_batches = _loader(
         rows, batch_size, budget, shuffle=train_mode, seed=SEED + epoch, device=device, skip=micro_start if train_mode else 0,
@@ -1005,6 +1024,25 @@ def _save_step(bundle, device_name, epoch, micro, save_best=False):
         _store("best", _best_payload(bundle["best_state"], bundle["vocab"], epoch, bundle["best"], bundle["best_ned"], device_name))
 
 
+def _primus_val(model, vocab, device):
+    """Same PrIMuS validation staves as stage 3. Does not write stage-3 weights."""
+    import staff_reader
+
+    index_path = staff_reader.STAFF_DIR / "index.json"
+    if not index_path.is_file():
+        print("PrIMuS проверка пропущена: нет индекса", flush=True)
+        return None
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    _loss, ser, ned, seen, skipped = staff_reader.run_epoch(
+        model, index["val"], vocab, None, device, 8
+    )
+    print(
+        f"PrIMuS проверка SER {ser:.1%} OMR-NED {ned:.1%} ({seen}, пропуск {skipped})",
+        flush=True,
+    )
+    return {"ser": ser, "ned": ned, "n": seen, "skipped": skipped}
+
+
 def _train_v2():
     _install_log()
     random.seed(SEED)
@@ -1021,6 +1059,8 @@ def _train_v2():
         f"AMP {use_amp}, воркеры {_workers(device)}, эпох {EPOCHS}, мини {MINI}",
         flush=True,
     )
+    if "retry" in _STEM:
+        print("стадия: 4a повтор", flush=True)
     rows = _read_rows()
     train_rows, val_rows, test_rows = _split_rows(rows)
     _leak_check(train_rows, val_rows, test_rows)
@@ -1041,6 +1081,8 @@ def _train_v2():
         return
     watchdog = _Watchdog()
     watchdog.start()
+    stall = 0
+    last_epoch = bundle["done_epoch"]
     try:
         start_epoch = bundle["done_epoch"] + 1
         for epoch in range(start_epoch, EPOCHS + 1):
@@ -1072,16 +1114,25 @@ def _train_v2():
                 f"({val_seen}, пропуск {val_skipped})",
                 flush=True,
             )
+            primus = _primus_val(bundle["model"], bundle["vocab"], device) if "retry" in _STEM else None
+            if primus is not None:
+                bundle["history"][-1]["primus_val_ser"] = primus["ser"]
+                bundle["history"][-1]["primus_val_n"] = primus["n"]
+                bundle["history"][-1]["primus_val_skipped"] = primus["skipped"]
             bundle["scheduler"].step()
             state = {key: value.detach().cpu().clone() for key, value in bundle["model"].state_dict().items()}
-            if val_ser < bundle["best"]:
+            improved = val_ser < bundle["best"]
+            if improved:
                 bundle["best"] = val_ser
                 bundle["best_ned"] = val_ned
                 bundle["best_state"] = state
+                stall = 0
                 _store(
                     "best",
                     _best_payload(state, bundle["vocab"], epoch, bundle["best"], bundle["best_ned"], device_name),
                 )
+            elif "retry" in _STEM:
+                stall += 1
             finished = _payload(
                 bundle["model"], bundle["optimizer"], bundle["scheduler"], bundle["scaler"],
                 epoch, micro, True, bundle["best"], bundle["best_ned"], bundle["best_state"],
@@ -1093,9 +1144,23 @@ def _train_v2():
             if SAVE_EVERY and opt_steps:
                 pass
             _save_step(bundle, device_name, epoch, micro)
+            last_epoch = epoch
+            if "retry" in _STEM and stall >= 3:
+                print(
+                    f"4a повтор: проверка не улучшалась 3 эпохи, останавливаюсь на эпохе {epoch}. "
+                    f"Лучшая проверка SER {bundle['best']:.1%}",
+                    flush=True,
+                )
+                break
     finally:
         watchdog.close()
-    print(f"обучение дошло до эпохи {EPOCHS}, лучшая проверка SER {bundle['best']:.1%}", flush=True)
+    if "retry" in _STEM:
+        print(
+            f"4a повтор завершён, эпох {last_epoch}, лучшая проверка SER {bundle['best']:.1%}",
+            flush=True,
+        )
+    else:
+        print(f"обучение дошло до эпохи {EPOCHS}, лучшая проверка SER {bundle['best']:.1%}", flush=True)
     evaluate()
 
 

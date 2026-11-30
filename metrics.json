@@ -1,0 +1,88 @@
+{
+  "epoch": 7,
+  "epochs_planned": 12,
+  "mini": false,
+  "best_val_ser": 0.8658828404205728,
+  "best_val_ned": 0.7825929888427283,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 9.827956871541982,
+      "train_ser": 0.8776394921967883,
+      "train_ned": 0.7739739113820715,
+      "val_ser": 0.8658828404205728,
+      "val_ned": 0.7825929888427283,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 2,
+      "loss": 7.132111470945536,
+      "train_ser": 0.8421872190872765,
+      "train_ned": 0.7420295770336409,
+      "val_ser": 0.8976640596674781,
+      "val_ned": 0.8310118407721637,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 3,
+      "loss": 6.038320350767083,
+      "train_ser": 0.8328210451838148,
+      "train_ned": 0.7355006332076595,
+      "val_ser": 0.9030817838089812,
+      "val_ned": 0.8371800388053159,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 4,
+      "loss": 5.404198618319533,
+      "train_ser": 0.8276189040126661,
+      "train_ned": 0.7318927854088678,
+      "val_ser": 0.923747863469208,
+      "val_ned": 0.867501170860476,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 5,
+      "loss": 5.008071597817563,
+      "train_ser": 0.8240029229421965,
+      "train_ned": 0.7290681766360112,
+      "val_ser": 0.9413062619775211,
+      "val_ned": 0.8953569200606006,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 6,
+      "loss": 4.747047051374498,
+      "train_ser": 0.8213873536354094,
+      "train_ned": 0.7262746474933396,
+      "val_ser": 0.9266069301289688,
+      "val_ned": 0.871011552893447,
+      "optimizer_steps": 496
+    },
+    {
+      "epoch": 7,
+      "loss": 4.569859072243236,
+      "train_ser": 0.818713789443771,
+      "train_ned": 0.722711319156246,
+      "val_ser": 0.9279017972755995,
+      "val_ned": 0.8728823909136906,
+      "optimizer_steps": 496
+    }
+  ],
+  "test": null,
+  "berceuse": null,
+  "checkpoint": "C:\\Users\\atuga\\InkNotes\\checkpoints\\staff_crnn_stage4.pt",
+  "best_checkpoint": "C:\\Users\\atuga\\InkNotes\\checkpoints\\staff_crnn_stage4_best.pt",
+  "vocab": 886,
+  "device": "NVIDIA GeForce RTX 3050 Laptop GPU (4.0 ГБ)",
+  "provenance": {
+    "seed": 42,
+    "versions": {
+      "python": "3.12.0",
+      "torch": "2.6.0+cu124",
+      "numpy": "2.5.5",
+      "pillow": "13.0.0"
+    },
+    "git": "708d2baf08bcb6bd1ec43c3c0ff49dc951d0bed0"
+  }
+}

@@ -2,7 +2,7 @@
 
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from torch.utils.data import Dataset
 
 from config import CLASS_SLUGS, IMAGE_DIR, IMAGE_SIZE
@@ -33,15 +33,18 @@ def letterbox(image, size):
 
 
 def load_image_tensor(source):
-    """Картинка -> тензор формы (1, 40, 40), значения от 0 до 1.
+    """Картинка -> тензор формы (1, IMAGE_SIZE, IMAGE_SIZE), значения от 0 до 1.
 
     Чернила близки к 1, фон близок к 0. Если бумага светлая, картинку переворачиваем.
     """
-    array = np.asarray(letterbox(open_grayscale(source), IMAGE_SIZE), dtype=np.float32)
-    array /= 255.0
-    if float(array.mean()) > 0.5:
-        array = 1.0 - array
-    return torch.from_numpy(array).unsqueeze(0)
+    grayscale = open_grayscale(source)
+    pixels = np.asarray(grayscale)
+    border = np.concatenate((pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]))
+    if np.median(border) < 128:
+        grayscale = ImageOps.invert(grayscale)
+    array = np.asarray(letterbox(grayscale, IMAGE_SIZE), dtype=np.float32)
+    ink = 1.0 - array / 255.0
+    return torch.from_numpy(ink).unsqueeze(0)
 
 
 class NoteFolder(Dataset):

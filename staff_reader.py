@@ -18,6 +18,7 @@ GrandStaff-LMX — CC BY-SA. Smashcima на стилях MUSCIMA++ наслед�
 import argparse
 import hashlib
 import json
+import os
 import random
 import tarfile
 from pathlib import Path
@@ -25,7 +26,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn as nn
-from PIL import Image
+from PIL import Image, ImageOps
 
 from config import CHECKPOINT_DIR, RAW_DIR, SEED
 
@@ -130,13 +131,15 @@ class StaffCRNN(nn.Module):
         self.rnn = nn.GRU(96 * 8, 192, batch_first=True, bidirectional=True)
         self.head = nn.Linear(384, n_symbols)
 
-    def forward(self, image):
+    def forward(self, image, lengths):
         feat = self.conv(image)
         if feat.shape[2] != 8:
             raise RuntimeError(f"высота карты {feat.shape[2]}, ждала 8")
         batch, channels, _, time = feat.shape
         feat = feat.permute(0, 3, 1, 2).reshape(batch, time, channels * 8)
-        seq, _ = self.rnn(feat)
+        packed = nn.utils.rnn.pack_padded_sequence(feat, lengths, batch_first=True, enforce_sorted=False)
+        seq, _ = self.rnn(packed)
+        seq, _ = nn.utils.rnn.pad_packed_sequence(seq, batch_first=True, total_length=time)
         return self.head(seq)
 
 
@@ -145,14 +148,17 @@ def tokens_of(text):
 
 
 def load_ink(path):
+    """Чернила около 1. Полярность — по рамке кадра, до приведения высоты к 64."""
     image = Image.open(path).convert("L")
+    pixels = np.asarray(image)
+    border = np.concatenate((pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]))
+    if np.median(border) < 128:
+        image = ImageOps.invert(image)
     ratio = HEIGHT / image.height
     width = max(1, int(round(image.width * ratio)))
     image = image.resize((width, HEIGHT), Image.Resampling.BILINEAR)
     gray = np.asarray(image, dtype=np.float32) / 255.0
-    # У PrIMuS ноты чёрные на белой бумаге.
-    ink = 1.0 - gray if float(gray.mean()) > 0.5 else gray
-    return torch.from_numpy(ink).unsqueeze(0)
+    return torch.from_numpy(1.0 - gray).unsqueeze(0)
 
 
 def _keep(name):
@@ -178,7 +184,7 @@ def materialize(full):
     index_path = STAFF_DIR / "index.json"
     if index_path.is_file() and not full:
         index = json.loads(index_path.read_text())
-        if index.get("test") and (STAFF_DIR / f"{index['test'][0]}.png").is_file():
+        if not index.get("full") and index.get("test") and (STAFF_DIR / f"{index['test'][0]}.png").is_file():
             return index
     with tarfile.open(PRIMUS_TGZ) as archive:
         labels = _read_labels(archive)
@@ -230,18 +236,23 @@ def collate(items):
     return images, torch.tensor(lengths), torch.tensor(targets, dtype=torch.long), torch.tensor(target_lengths)
 
 
-def decode(logits):
+def decode(logits, lengths):
     chosen = logits.argmax(dim=-1).tolist()
     rows = []
-    for row in chosen:
+    for row, length in zip(chosen, lengths):
         text = []
         previous = 0
-        for index in row:
+        for index in row[:length]:
             if index != 0 and index != previous:
                 text.append(index)
             previous = index
         rows.append(text)
     return rows
+
+
+def ctc_steps(tokens):
+    repeats = sum(left == right for left, right in zip(tokens, tokens[1:]))
+    return len(tokens) + repeats
 
 
 def run_epoch(model, stems, vocab, optimizer, device, batch_size):
@@ -255,18 +266,20 @@ def run_epoch(model, stems, vocab, optimizer, device, batch_size):
     steps = 0
     skipped = 0
     guessed, truth = [], []
-    criterion = nn.CTCLoss(blank=0, zero_infinity=True)
+    criterion = nn.CTCLoss(blank=0)
     for start in range(0, len(order), batch_size):
         chunk = order[start : start + batch_size]
         items = []
         raw_tokens = []
         for stem in chunk:
             tokens = tokens_of((STAFF_DIR / f"{stem}.agnostic").read_text(encoding="utf-8"))
+            if not tokens:
+                raise SystemExit(f"Пустая разметка стана: {stem}")
+            if train and any(token not in ids for token in tokens):
+                raise SystemExit(f"Разметка учебного стана {stem} содержит токен вне словаря.")
             seq = [ids[token] for token in tokens if token in ids]
-            if not seq:
-                continue
             image = load_ink(STAFF_DIR / f"{stem}.png")
-            if _conv_length(image.shape[-1]) < len(seq):
+            if train and _conv_length(image.shape[-1]) < ctc_steps(seq):
                 skipped += 1
                 continue
             items.append((image, seq))
@@ -275,26 +288,37 @@ def run_epoch(model, stems, vocab, optimizer, device, batch_size):
             continue
         images, lengths, targets, target_lengths = collate(items)
         images = images.to(device)
-        lengths = lengths.to(device)
-        targets = targets.to(device)
-        target_lengths = target_lengths.to(device)
-        logits = model(images)
-        log_probs = torch.log_softmax(logits, dim=-1).permute(1, 0, 2)
-        loss = criterion(log_probs, targets, lengths, target_lengths)
+        logits = model(images, lengths)
         if train:
+            log_probs = torch.log_softmax(logits, dim=-1).permute(1, 0, 2)
+            loss = criterion(log_probs, targets.to(device), lengths, target_lengths)
+            if not torch.isfinite(loss).item():
+                raise SystemExit("CTC вернула NaN или бесконечность. Веса этого шага не обновлены.")
             optimizer.zero_grad()
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0, error_if_nonfinite=True)
             optimizer.step()
-        total_loss += float(loss.detach())
-        steps += 1
+            total_loss += float(loss.detach())
+            steps += 1
+        if not train and not torch.isfinite(logits).all().item():
+            raise SystemExit("Модель вернула NaN или бесконечность при оценке.")
         with torch.inference_mode():
-            pred = decode(logits.detach().cpu())
+            pred = decode(logits.detach().cpu(), lengths.tolist())
         for row, gold in zip(pred, raw_tokens):
             guessed.append([vocab[index - 1] for index in row if 0 < index <= len(vocab)])
             truth.append(gold)
+    if not truth:
+        raise SystemExit(f"Не обработано ни одного стана. Пропущено: {skipped}.")
     ser, ned = sequence_scores(guessed, truth)
     return total_loss / max(1, steps), ser, ned, len(truth), skipped
+
+
+def check_split(index):
+    for split in ("train", "val", "test"):
+        if not index.get(split):
+            raise SystemExit(f"Пустая выборка: {split}")
+        if any(split_of(stem) != split for stem in index[split]):
+            raise SystemExit(f"Ошибка разделения станов в выборке {split}.")
 
 
 def train(full, epochs, batch_size, lr, resume=False):
@@ -310,15 +334,17 @@ def train(full, epochs, batch_size, lr, resume=False):
     else:
         device_name = "процессор"
     if batch_size is None:
-        batch_size = 32 if device.type == "cuda" else 8
+        if device.type != "cuda":
+            batch_size = 8
+        else:
+            gb = torch.cuda.get_device_properties(0).total_memory / 1024**3
+            batch_size = 8 if gb < 6 else 32
     print(f"Устройство: {device_name} ({device}), пачка {batch_size}")
     if device.type != "cuda" and full:
         print("Полные 87 тысяч на процессоре не считаю: слишком долго. Уберите --full или запустите на NVIDIA.")
         full = False
     index = materialize(full)
-    overlap = set(index["train"]) & set(index["test"])
-    if overlap or any(split_of(stem) != "test" for stem in index["test"]):
-        raise SystemExit("отложенный тест попал в учёбу")
+    check_split(index)
     print(
         f"станов: учёба {len(index['train'])}, проверка {len(index['val'])}, "
         f"тест {len(index['test'])}, знаков в словаре {len(index['vocab'])}"
@@ -329,6 +355,8 @@ def train(full, epochs, batch_size, lr, resume=False):
     best = 1.1
     if resume and CHECKPOINT.is_file():
         blob = torch.load(CHECKPOINT, map_location="cpu", weights_only=False)
+        if blob.get("full", full) != full:
+            raise SystemExit("Сохранённые веса получены в другом режиме. Отключите --resume.")
         if blob["vocab"] != index["vocab"]:
             raise SystemExit("словарь в весах не совпадает с пробой, уберите --resume")
         model.load_state_dict(blob["model"])
@@ -351,7 +379,10 @@ def train(full, epochs, batch_size, lr, resume=False):
         )
         if val_ser < best:
             best = val_ser
-            torch.save({"model": model.state_dict(), "vocab": index["vocab"], "val_ser": best}, CHECKPOINT)
+            torch.save(
+                {"model": model.state_dict(), "vocab": index["vocab"], "val_ser": best, "full": full},
+                CHECKPOINT,
+            )
     print(f"лучшая проверка SER {best:.1%}, файл {CHECKPOINT}")
 
 
@@ -364,11 +395,18 @@ def evaluate(batch_size):
     if not index_path.is_file():
         raise SystemExit("Нет списка станов. Сначала python staff_reader.py train")
     index = json.loads(index_path.read_text())
+    check_split(index)
+    if blob.get("full", index.get("full")) != index.get("full"):
+        raise SystemExit("Режим весов и сохранённой тестовой выборки не совпадает.")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = StaffCRNN(len(blob["vocab"]) + 1).to(device)
     model.load_state_dict(blob["model"])
     if batch_size is None:
-        batch_size = 32 if device.type == "cuda" else 8
+        if device.type != "cuda":
+            batch_size = 8
+        else:
+            gb = torch.cuda.get_device_properties(0).total_memory / 1024**3
+            batch_size = 8 if gb < 6 else 32
     _, ser, ned, seen, skipped = run_epoch(model, index["test"], blob["vocab"], None, device, batch_size)
     print(f"отложенный тест, станов {seen}, пропущено слишком длинных {skipped}")
     print(f"SER {ser:.1%}  (доля правок, ниже лучше)")
@@ -394,7 +432,8 @@ def fetch(names):
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         print(f"качаю {name}")
-        subprocess.check_call(["curl", "-L", "--fail", "--retry", "3", "-o", str(dest), url])
+        curl = "curl.exe" if os.name == "nt" else "curl"
+        subprocess.check_call([curl, "-L", "--fail", "--retry", "3", "-o", str(dest), url])
         print(f"готово {dest}")
 
 

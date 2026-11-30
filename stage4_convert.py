@@ -14,6 +14,8 @@ import json
 import os
 import re
 import subprocess
+import tempfile
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -101,6 +103,22 @@ METER_RE = re.compile(r"^metersign\.(C/?)-")
 HERE = Path(__file__).resolve().parent
 SRC = Path(os.environ.get("INKNOTES_STAGE4_SRC", HERE / "data" / "raw" / "stage4"))
 OUT = Path(os.environ.get("INKNOTES_STAGE4_DATA", SRC / "prepared"))
+# LINDAT, musicorpus_v1.0.zip, sequence=2. Размер и sha256 сняты с этого файла.
+MUSICORPUS_URL = (
+    "https://lindat.mff.cuni.cz/repository/server/api/core/bitstreams/handle/"
+    "20.500.12800/1-6147/musicorpus_v1.0.zip?sequence=2&isAllowed=y"
+)
+MUSICORPUS_BYTES = 15_096_020_798
+MUSICORPUS_SHA256 = "fb511d2e3f57baaf91a67912131263fe6c047f3cffd260cd9a2f1d5d11881da1"
+# Hugging Face, debussy-omr-fullpage-lvl, одна страница — folio f3 Berceuse.
+FULLPAGE_URL = (
+    "https://huggingface.co/datasets/HugoSchtr/debussy-omr-fullpage-lvl/"
+    "resolve/main/data/test-00000-of-00001.parquet"
+)
+FULLPAGE_BYTES = 239_447_626
+FULLPAGE_SHA256 = "9593d9515470cc91d593380496bd1729fae4d1fe7e4af67616a8ba71d8a790fe"
+BERCEUSE_PAGE_SHA256 = "1a24f5f1a74cf66b4b18679f341a71fec48585f9bd75ada66ac3a21dd366a3ad"
+BERCEUSE_PARQUET_NAME = "12148_btv1b10076394j_f3"
 
 
 def local(tag):
@@ -225,7 +243,28 @@ def _duration_name(quarters):
     return "quarter", 0
 
 
-def _parse_note(element):
+def _bar_quarters(time_sig, duration, divisions):
+    if time_sig:
+        beats, beat_type = time_sig
+        if beat_type:
+            return beats * 4.0 / beat_type
+    if divisions and duration:
+        return duration / float(divisions)
+    return None
+
+
+def _measure_rest_name(quarters):
+    """Тактовая пауза на бумаге — целая, а бревис только если такт не короче бревиса.
+
+    В 2/2, 4/4, 3/4, 6/8 и более коротких размерах рисуют целую паузу,
+    даже когда такт звучит иначе. Бревис — для 4/2 и более длинных тактов.
+    """
+    if quarters is not None and quarters >= 7.5:
+        return "double_whole"
+    return "whole"
+
+
+def _parse_note(element, divisions=None, time_sig=None):
     if child(element, "unpitched") is not None or (
         child(element, "pitch") is None and child(element, "rest") is None
     ):
@@ -238,11 +277,20 @@ def _parse_note(element):
     staff = int(text_of(staff_el)) if text_of(staff_el).isdigit() else 1
     voice = int(text_of(voice_el)) if text_of(voice_el).isdigit() else 1
     type_name = text_of(child(element, "type"))
-    dots = len(every(element, "dot"))
+    explicit_dots = len(every(element, "dot"))
     duration_el = child(element, "duration")
     duration = int(text_of(duration_el)) if text_of(duration_el).lstrip("-").isdigit() else 0
+    measure_rest = rest_el is not None and rest_el.attrib.get("measure") == "yes"
     if type_name in TYPE_TO_NAME:
         dur = TYPE_TO_NAME[type_name]
+        dots = explicit_dots
+    elif measure_rest:
+        # Без <type> старый код подставлял четверть. Это знак целой паузы.
+        dur = _measure_rest_name(_bar_quarters(time_sig, duration, divisions))
+        dots = 0
+    elif divisions and duration:
+        dur, inferred = _duration_name(duration / float(divisions))
+        dots = explicit_dots or inferred
     else:
         dur, inferred = _duration_name(1.0)
         dots = inferred
@@ -290,6 +338,7 @@ def _parse_note(element):
         "grace": grace,
         "chord": chord,
         "rest": rest_el is not None,
+        "measure_rest": measure_rest,
         "staff": staff,
         "voice": voice,
         "dur": dur,
@@ -308,7 +357,10 @@ def _parse_note(element):
 
 def load_score(path):
     """Список партий. В такте — ключи, знаки, доли и ноты по станам."""
-    root = ET.parse(path).getroot()
+    return _parts_from_root(ET.parse(path).getroot())
+
+
+def _parts_from_root(root):
     parts = []
     for part_el in kids(root):
         if local(part_el.tag) != "part":
@@ -318,6 +370,7 @@ def load_score(path):
         time_sig = None
         meter = None
         declared = 1
+        divisions = None
         measures = []
         for measure_el in kids(part_el):
             if local(measure_el.tag) != "measure":
@@ -373,7 +426,7 @@ def load_score(path):
                             measure["clefs"][int(number)] = (sign, int(line_text))
                     measure["_divisions"] = divisions
                 elif name == "note":
-                    parsed = _parse_note(item)
+                    parsed = _parse_note(item, divisions, time_sig)
                     if parsed is None:
                         continue
                     if parsed["chord"]:
@@ -456,6 +509,9 @@ def _emit_note(note, sign, line):
     if note["rest"]:
         if note["step"] and note["octave"] is not None:
             index = position_index(note["step"], note["octave"], sign, line)
+        elif note.get("measure_rest") and note["dur"] in ("whole", "double_whole", "quadruple_whole"):
+            # Целая тактовая пауза висит на 4-й линейке, не на середине стана.
+            index = name_to_index("L4")
         else:
             index = 4
     else:
@@ -1147,33 +1203,213 @@ def _assert_no_leak(rows):
         raise SystemExit(f"рукопись попала в две части: {leaked[:5]}")
 
 
-def _download(url, dest):
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    total = path.stat().st_size
+    seen = 0
+    mark = 512 * 1024 * 1024
+    with path.open("rb") as handle:
+        while True:
+            block = handle.read(8 * 1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+            seen += len(block)
+            if seen >= mark or seen == total:
+                print(f"  сумма {path.name}: {seen / total:.0%}", flush=True)
+                while mark <= seen:
+                    mark += 512 * 1024 * 1024
+    return digest.hexdigest()
+
+
+def _sidecar(path):
+    return path.with_name(path.name + ".sha256")
+
+
+def _note_progress(phase, detail):
+    heartbeat = os.environ.get("INKNOTES_HEARTBEAT")
+    if not heartbeat:
+        return
+    payload = {
+        "phase": phase,
+        "detail": detail,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "pid": os.getpid(),
+    }
+    dest = Path(heartbeat)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(dest)
+
+
+def _curl_bin():
+    return "curl.exe" if os.name == "nt" else "curl"
+
+
+def _range_supported(url):
+    """True only when the server answers a 16-byte range with 16 bytes.
+
+    LINDAT answers the MusiCorpus zip with HTTP 200 and the whole 14 GB file.
+    curl --max-filesize then exits 63 at once, and a resume must not append
+    that body onto a partial file.
+    """
+    probe = Path(tempfile.gettempdir()) / "inknotes-range-probe.bin"
+    if probe.is_file():
+        probe.unlink()
+    proc = subprocess.run(
+        [
+            _curl_bin(), "-L", "--max-filesize", "64", "--max-time", "25",
+            "-A", "InkNotes/stage4", "-r", "0-15", "-o", str(probe), url,
+        ],
+        capture_output=True,
+    )
+    size = probe.stat().st_size if probe.is_file() else 0
+    if probe.is_file():
+        probe.unlink()
+    return proc.returncode == 0 and size == 16
+
+
+def _accept_download(path, expected_size, expected_sha256):
+    if not path.is_file():
+        return False
+    size = path.stat().st_size
+    if expected_size is None:
+        return size > 1000
+    if size != expected_size:
+        print(f"{path.name}: размер {size}, ожидался {expected_size}", flush=True)
+        return False
+    if not expected_sha256:
+        return True
+    side = _sidecar(path)
+    if side.is_file() and side.read_text(encoding="utf-8").strip() == expected_sha256:
+        print(f"{path.name}: размер {size} и сохранённая сумма совпали", flush=True)
+        return True
+    print(f"считаю sha256 {path.name}", flush=True)
+    got = _sha256_file(path)
+    if got != expected_sha256:
+        print(f"{path.name}: sha256 {got}, ожидалась {expected_sha256}", flush=True)
+        return False
+    side.write_text(expected_sha256 + "\n", encoding="utf-8")
+    return True
+
+
+def _download(url, dest, expected_size=None, expected_sha256=None):
     dest = Path(dest)
-    if dest.is_file() and dest.stat().st_size > 1000:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if _accept_download(dest, expected_size, expected_sha256):
         print(f"уже есть {dest.name}", flush=True)
         return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.is_file():
+        dest.unlink()
     partial = dest.with_suffix(dest.suffix + ".part")
-    print(f"качаю {dest.name}", flush=True)
-    proc = subprocess.Popen(
-        ["curl", "-L", "--fail", "--retry", "4", "--retry-delay", "2", "-A", "InkNotes/stage4", "-o", str(partial), url],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    while True:
-        code = proc.poll()
-        size = partial.stat().st_size / 1e6 if partial.is_file() else 0
-        print(f"  {dest.name}: {size:.0f} МБ", flush=True)
-        if code is not None:
+    resume = False
+    if partial.is_file() and partial.stat().st_size > 0:
+        if _range_supported(url):
+            resume = True
+            print(
+                f"догружаю {dest.name} с {partial.stat().st_size / 1e6:.0f} МБ",
+                flush=True,
+            )
+        else:
+            print(
+                f"{dest.name}: сервер не отдаёт Range. "
+                f"Недокачанные {partial.stat().st_size / 1e6:.0f} МБ нельзя продолжить, качаю с начала.",
+                flush=True,
+            )
+            partial.unlink()
+    else:
+        print(f"качаю {dest.name}", flush=True)
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        cmd = [
+            _curl_bin(), "-L", "--fail", "--retry", "8", "--retry-delay", "2",
+            "-A", "InkNotes/stage4", "-o", str(partial),
+        ]
+        if resume:
+            cmd.extend(["-C", "-"])
+        cmd.append(url)
+        err_path = partial.with_suffix(partial.suffix + ".err")
+        err_handle = err_path.open("wb")
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err_handle)
+        last_size = -1
+        last_change = time.monotonic()
+        while True:
+            code = proc.poll()
+            size = partial.stat().st_size if partial.is_file() else 0
+            now = time.monotonic()
+            if size != last_size:
+                last_size = size
+                last_change = now
+                expected = f" / {expected_size / 1e6:.0f}" if expected_size else ""
+                print(f"  {dest.name}: {size / 1e6:.0f}{expected} МБ", flush=True)
+                _note_progress("download", f"{dest.name} {size}/{expected_size or '?'}")
+            elif code is None and now - last_change > 180:
+                proc.kill()
+                proc.wait()
+                print(f"{dest.name}: три минуты без новых байт, обрываю попытку {attempt}", flush=True)
+                code = -1
+                break
+            if code is not None:
+                break
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                continue
+        err_handle.close()
+        err = err_path.read_text(encoding="utf-8", errors="replace")[-500:] if err_path.is_file() else ""
+        if code == 0 and partial.is_file():
             break
-        try:
-            proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            continue
-    if proc.returncode:
-        raise SystemExit(f"скачивание {dest.name} оборвалось, код {proc.returncode}")
+        print(f"попытка {attempt}/{attempts} не удалась, код {code}. {err}", flush=True)
+        if attempt == attempts:
+            raise SystemExit(f"скачивание {dest.name} оборвалось, код {code}")
+        resume = partial.is_file() and partial.stat().st_size > 0 and _range_supported(url)
+        if not resume and partial.is_file():
+            partial.unlink()
     partial.replace(dest)
+    if not _accept_download(dest, expected_size, expected_sha256):
+        dest.unlink()
+        raise SystemExit(f"{dest.name} скачался, но размер или сумма не совпали")
     print(f"готово {dest.name}, {dest.stat().st_size / 1e6:.1f} МБ", flush=True)
+    return dest
+
+
+def fetch_musicorpus():
+    """Архив на локальный диск. На Диск Google он не пишется."""
+    archive = SRC / "musicorpus" / "musicorpus_v1.0.zip"
+    print(
+        f"MusiCorpus: жду {MUSICORPUS_BYTES} байт, sha256 {MUSICORPUS_SHA256}",
+        flush=True,
+    )
+    _download(MUSICORPUS_URL, archive, MUSICORPUS_BYTES, MUSICORPUS_SHA256)
+    return archive
+
+
+def extract_berceuse_page():
+    """Folio f3 из полного parquet Дебюсси. Байты совпадают с fullpage-0011.jpg."""
+    dest = SRC / "debussy" / "images" / "fullpage-0011.jpg"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == BERCEUSE_PAGE_SHA256:
+        print(f"страница Berceuse уже есть: {dest}", flush=True)
+        return dest
+    parquet = _download(
+        FULLPAGE_URL,
+        SRC / "debussy" / "fullpage.parquet",
+        FULLPAGE_BYTES,
+        FULLPAGE_SHA256,
+    )
+    import pyarrow.parquet as pq
+
+    table = pq.read_table(parquet, columns=["filename", "image"])
+    names = table.column("filename").to_pylist()
+    if BERCEUSE_PARQUET_NAME not in names:
+        raise SystemExit(f"в полном parquet нет {BERCEUSE_PARQUET_NAME}")
+    raw = table.column("image")[names.index(BERCEUSE_PARQUET_NAME)].as_py()["bytes"]
+    got = hashlib.sha256(raw).hexdigest()
+    if got != BERCEUSE_PAGE_SHA256:
+        raise SystemExit(f"folio f3: sha256 {got}, ожидалась {BERCEUSE_PAGE_SHA256}")
+    dest.write_bytes(raw)
+    print(f"folio f3 записан: {dest}, {len(raw)} байт", flush=True)
     return dest
 
 
@@ -1212,21 +1448,8 @@ def _maybe_fetch():
             debussy,
         )
     if os.environ.get("INKNOTES_MUSICORPUS") == "1":
-        archive = SRC / "musicorpus" / "musicorpus_v1.0.zip"
-        _download(
-            "https://lindat.mff.cuni.cz/repository/server/api/core/bitstreams/handle/"
-            "20.500.12800/1-6147/musicorpus_v1.0.zip?sequence=2&isAllowed=y",
-            archive,
-        )
-        marker = SRC / "musicorpus" / "unpacked"
-        if not marker.is_dir():
-            print("распаковываю MusiCorpus", flush=True)
-            with zipfile.ZipFile(archive) as zf:
-                names = zf.namelist()
-                for index, name in enumerate(names, start=1):
-                    zf.extract(name, marker)
-                    if index == len(names) or index % 500 == 0:
-                        print(f"  распаковано {index}/{len(names)}", flush=True)
+        # Конвертер читает станы прямо из zip. Полная распаковка 129 тысяч файлов не нужна.
+        fetch_musicorpus()
 
 
 def _staff_bands(image, count):
@@ -1277,6 +1500,13 @@ def _debussy_documents():
     return table.column("document_id").to_pylist()
 
 
+# fullpage-0011 — это folio f3 рукописи 12148_btv1b10076394j (Berceuse héroïque).
+# Folio f5 той же рукописи. В учёбу не попадает ни одна система этого document_id.
+NEVER_TRAIN_DOCUMENTS = {
+    "12148_btv1b10076394j",
+}
+
+
 def _convert_debussy(rows):
     folder = SRC / "debussy"
     images = folder / "images"
@@ -1294,7 +1524,7 @@ def _convert_debussy(rows):
             continue
         index_text = stem.split("-")[-1]
         document = documents[int(index_text)] if index_text.isdigit() and int(index_text) < len(documents) else stem
-        split = hash_split(document)
+        split = "test" if document in NEVER_TRAIN_DOCUMENTS else hash_split(document)
         try:
             streams = staff_streams(xml_path)
         except ET.ParseError:
@@ -1363,6 +1593,24 @@ def _convert_baro(rows):
     print(f"Baró: станов {len(pending)}", flush=True)
 
 
+def _llinas_part(bar_id):
+    """Имя в архиве — «партия-такт» одного мотета: 01-13 и 01-13b — партия 01.
+
+    Партий ровно шесть, 01…06, мотет «Laudate Dominum». У 01-0 написано
+    Tiple Primero, у 04-0 — Tiple 2. Номер такта внутри партии начинается
+    заново. Отдельной таблицы соответствия нет. Выборку это не режет:
+    весь мотет — один document и одна выборка.
+    """
+    part, sep, measure = bar_id.partition("-")
+    if sep != "-" or len(part) != 2 or not part.isdigit() or not measure:
+        return None
+    if measure.endswith("b"):
+        measure = measure[:-1]
+    if not measure.isdigit():
+        return None
+    return part
+
+
 def _convert_llinas(rows):
     root = SRC / "llinas" / "src"
     words = None
@@ -1373,8 +1621,8 @@ def _convert_llinas(rows):
     if words is None:
         print("Llinàs: нет картинок, пропуск", flush=True)
         return
-    count = 0
-    for split_name, filename in (("train", "gt_final.train.thresh"), ("val", "gt_final.valid.thresh"), ("test", "gt_final.test.thresh")):
+    pending = []
+    for filename in ("gt_final.train.thresh", "gt_final.valid.thresh", "gt_final.test.thresh"):
         source = next(root.rglob(filename), None)
         if source is None:
             continue
@@ -1382,78 +1630,112 @@ def _convert_llinas(rows):
             if "$" not in line or "|" not in line:
                 continue
             bar_id = line.split("$", 1)[0]
+            part = _llinas_part(bar_id)
+            if part is None:
+                print("Llinàs: нет подтверждённого соответствия такта рукописи, корпус исключён.", flush=True)
+                return
             image = words / f"{bar_id}.png"
             if not image.is_file():
                 continue
             tokens = _llinas_tokens(line.split("|", 1)[1])
             if not tokens:
                 continue
-            rows.append(_row(f"llinas-{bar_id}", image, tokens, split_name, "llinas", f"llinas-{bar_id}"))
-            count += 1
-    print(f"Llinàs: тактов {count}", flush=True)
+            pending.append((bar_id, image, tokens, part))
+    found = {part for _bar, _image, _tokens, part in pending}
+    if found != {f"{index:02d}" for index in range(1, 7)}:
+        print("Llinàs: нет подтверждённого соответствия такта рукописи, корпус исключён.", flush=True)
+        return
+    # Шесть партий — один мотет одного писца. Официальные thresh режут партии
+    # на три выборки. Отложить одну-две партии в тест, оставив остальные в учёбе,
+    # значило бы учить и проверять одну и ту же руку и ту же пьесу. Весь мотет
+    # остаётся в учёбе. Теста Llinàs нет.
+    for bar_id, image, tokens, part in pending:
+        rows.append(_row(f"llinas-{bar_id}", image, tokens, "train", "llinas", "llinas"))
+    print(f"Llinàs: тактов {len(pending)}, один мотет, весь в учёбе, теста нет", flush=True)
 
 
-def _musicorpus_splits(root):
-    plain = {}
-    book = {}
-    for path in root.rglob("splits*.json"):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        target = book if "book" in path.name else plain
-        for key, pages in data.items():
-            split = {"validation": "val", "valid": "val"}.get(key, key)
-            if split not in ("train", "val", "test") or not isinstance(pages, list):
+def _musicorpus_document(subset, page, meta):
+    """Один шифр — один документ. Официальный splits.json режет страницы одного шифра."""
+    shelf = str((meta or {}).get("shelfmark") or "").strip()
+    if shelf and shelf.lower() not in {"null", "none"}:
+        return f"{subset}:{shelf}"
+    stem, _, suffix = page.rpartition(".")
+    if stem and suffix.isdigit():
+        return f"{subset}:{stem}"
+    return f"{subset}:{page}"
+
+
+def _musicorpus_tokens(xml_bytes):
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError:
+        return None
+    tokens = tokens_from_parts(_parts_from_root(root))
+    if len(tokens) < 2:
+        return None
+    return tokens
+
+
+def _convert_musicorpus_zip(rows, zip_path):
+    import zipfile
+
+    added = 0
+    skipped = 0
+    meta_cache = {}
+    with zipfile.ZipFile(zip_path) as archive:
+        names = archive.namelist()
+        for name in names:
+            parts = name.split("/")
+            if len(parts) < 6 or parts[3] != "Staves" or parts[-1] != "transcription.musicxml":
                 continue
-            for page in pages:
-                target[str(page)] = split
-    plain.update(book)
-    return plain
+            subset, page, staff = parts[1], parts[2], parts[4]
+            image_name = "/".join(parts[:-1] + ["image.jpg"])
+            if image_name not in archive.NameToInfo:
+                skipped += 1
+                continue
+            key = (subset, page)
+            if key not in meta_cache:
+                meta_name = f"musicorpus_v1.0/{subset}/{page}/metadata.json"
+                try:
+                    meta_cache[key] = json.loads(archive.read(meta_name))
+                except (KeyError, json.JSONDecodeError):
+                    meta_cache[key] = {}
+            tokens = _musicorpus_tokens(archive.read(name))
+            if not tokens:
+                skipped += 1
+                continue
+            document = _musicorpus_document(subset, page, meta_cache[key])
+            dest = OUT / "musicorpus" / f"{subset}-{page}-s{staff}.jpg"
+            if not dest.is_file():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(archive.read(image_name))
+            rows.append(
+                _row(
+                    f"musicorpus-{subset}-{page}-s{staff}",
+                    dest,
+                    tokens,
+                    hash_split(document),
+                    "musicorpus",
+                    document,
+                )
+            )
+            added += 1
+            if added % 1000 == 0:
+                print(f"  MusiCorpus: станов {added}", flush=True)
+    documents = {row["document"] for row in rows if row["corpus"] == "musicorpus"}
+    print(
+        f"MusiCorpus: станов {added}, пропуск {skipped}, документов {len(documents)}. "
+        "Выборка по шифру, официальный splits.json не используется: он кладёт страницы одного шифра в разные части.",
+        flush=True,
+    )
 
 
 def _convert_musicorpus(rows):
-    roots = [SRC / "musicorpus" / "unpacked", SRC / "musicorpus"]
-    root = next((item for item in roots if item.is_dir() and any(item.rglob("transcription.musicxml"))), None)
-    if root is None:
-        print("MusiCorpus: архив на диск не скачан, в этой подготовке его нет", flush=True)
+    zip_path = SRC / "musicorpus" / "musicorpus_v1.0.zip"
+    if zip_path.is_file() and zip_path.stat().st_size == MUSICORPUS_BYTES:
+        _convert_musicorpus_zip(rows, zip_path)
         return
-    splits = _musicorpus_splits(root)
-    count = 0
-    for xml_path in sorted(root.rglob("transcription.musicxml")):
-        lowered = [part.lower() for part in xml_path.parts]
-        if "staves" not in lowered:
-            continue
-        image = xml_path.with_name("image.jpg")
-        if not image.is_file():
-            image = xml_path.with_name("image.png")
-        if not image.is_file():
-            continue
-        staff_at = lowered.index("staves")
-        page = xml_path.parts[staff_at - 1] if staff_at else xml_path.parent.name
-        split = splits.get(page, hash_split(page))
-        try:
-            streams = staff_streams(xml_path)
-        except ET.ParseError:
-            continue
-        if len(streams) == 1:
-            _part, _staff, tokens = streams[0]
-            rows.append(_row(f"musicorpus-{page}-{xml_path.parent.name}", image, tokens, split, "musicorpus", page))
-            count += 1
-            continue
-        with Image.open(image) as picture:
-            bands = _staff_bands(picture, len(streams))
-            if not bands:
-                continue
-            for (part_no, staff_no, tokens), (top, bottom) in zip(streams, bands):
-                dest = OUT / "musicorpus" / f"{page}-{xml_path.parent.name}-p{part_no}-s{staff_no}.png"
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                picture.crop((0, top, picture.width, bottom)).save(dest)
-                rows.append(
-                    _row(f"musicorpus-{dest.stem}", dest, tokens, split, "musicorpus", page)
-                )
-                count += 1
-    print(f"MusiCorpus: станов {count}", flush=True)
+    print("MusiCorpus: архив на диск не скачан, в этой подготовке его нет", flush=True)
 
 
 def prepare():
@@ -1484,7 +1766,15 @@ def prepare():
     for row in rows:
         bucket = counts.setdefault(row["corpus"], {"train": 0, "val": 0, "test": 0})
         bucket[row["split"]] = bucket.get(row["split"], 0) + 1
-    summary = {"samples": len(rows), "by_corpus": counts, "path": str(out_path)}
+    summary = {
+        "samples": len(rows),
+        "by_corpus": counts,
+        "path": str(out_path),
+        "never_train_documents": sorted(NEVER_TRAIN_DOCUMENTS),
+        "llinas": "one motet, document llinas, all train, no test",
+        "musicorpus": "included by shelfmark, official page split ignored",
+        "jazzmus": "skipped, Hugging Face gated manual, data file HTTP 401",
+    }
     (OUT / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
     return summary
@@ -1496,11 +1786,13 @@ def main():
     command = sys.argv[1] if len(sys.argv) > 1 else "prepare"
     if command == "prepare":
         prepare()
+    elif command == "fetch-musicorpus":
+        fetch_musicorpus()
     elif command == "check":
         check_positions()
         print("позиции обратимы")
     else:
-        raise SystemExit("команда: prepare или check")
+        raise SystemExit("команда: prepare, fetch-musicorpus или check")
 
 
 if __name__ == "__main__":

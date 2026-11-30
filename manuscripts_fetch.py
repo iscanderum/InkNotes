@@ -602,7 +602,10 @@ def main():
         "cantus": fetch_cantus,
     }
     if args.command == "all":
-        for name in ("baromuscima", "llinas", "homus", "fornes", "vectors", "debussy", "polyphony", "cantus", "beethoven", "musicorpus"):
+        # MusiCorpus и JAZZMUS в эту загрузку не входят: в подготовленной учёбе их нет.
+        # FMT folk, Calvert 1812, Clarke 1770 и Bach P 967 сюда не качаются вообще.
+        print("Пропуск: MusiCorpus, JAZZMUS, FMT, Calvert 1812, Clarke 1770, Bach P 967.", flush=True)
+        for name in ("baromuscima", "llinas", "homus", "fornes", "vectors", "debussy", "polyphony", "cantus", "beethoven"):
             print(f"\n== {name} ==")
             steps[name]()
         return

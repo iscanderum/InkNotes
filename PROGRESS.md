@@ -1,50 +1,63 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 09:19:23 -05:00 (America/Toronto)
+- Updated: 2026-11-30 10:07:49 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
-- Epoch: 1 / 25 (in progress)
-- Step: epoch 1 running; stage 3 logs the step count at the end of the epoch
-- Train loss: —
-- Val SER: —
-- Val OMR-NED: —
-- Seconds per step: not printed yet
-- ETA: waiting for the epoch 1 summary
-- GPU: 39% , 556 MiB / 4096 MiB
+- Epoch: 3 / 25 (in progress)
+- Step: about 9855 batches per epoch
+- Train loss: 0.078
+- Train SER: 1.9%
+- Train OMR-NED: 1.3%
+- Seen / skipped: 78839 seen, 1 skipped; val 4398 seen, 0 skipped
+- Val SER: 1.7%
+- Val OMR-NED: 1.2%
+- Seconds per step: 0.079 (latest finished epoch wall time, validation included, / train batches)
+- ETA: about 4 h 59 min for the remaining epochs at the latest epoch's pace
+- GPU: 58% , 534 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
 
+## Completed epochs
+
+The log line has no timer. Times below are from the best-weight file: created when epoch 1 was saved, rewritten when a later epoch improved validation.
+
+| Epoch | Loss | Train SER | Train OMR-NED | Seen | Skipped | Val SER | Val OMR-NED | Val seen | Ended | Wall time |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1/25 | 0.353 | 8.1% | 5.8% | 78839 | 1 | 2.2% | 1.6% | 4398 | 2026-11-30 09:50:07 | 39 min from process start, including image unpack |
+| 2/25 | 0.078 | 1.9% | 1.3% | 78839 | 1 | 1.7% | 1.2% | 4398 | 2026-11-30 10:03:08 | 13 min after the previous checkpoint |
+
+
 ## Recent log
 
 ```
-Downloading setuptools-78.1.0-py3-none-any.whl (1.3 MB)
-   ---------------------------------------- 1.3/1.3 MB 8.0 MB/s  0:00:00
-Installing collected packages: mpmath, typing-extensions, sympy, setuptools, networkx, MarkupSafe, fsspec, filelock, jinja2, torch
-Successfully installed MarkupSafe-3.0.3 filelock-4.2.4 fsspec-2026.9.0 jinja2-3.1.6 mpmath-1.3.0 networkx-3.7 setuptools-78.1.0 sympy-1.13.1 torch-2.6.0+cu124 typing-extensions-4.16.0
-Collecting pillow
-  Downloading pillow-13.0.0-cp312-cp312-win_amd64.whl.metadata (9.3 kB)
-Collecting numpy
-  Downloading numpy-2.5.5-cp312-cp312-win_amd64.whl.metadata (6.6 kB)
-Collecting pyarrow
-  Downloading pyarrow-26.0.1-cp312-cp312-win_amd64.whl.metadata (3.0 kB)
-Collecting opencv-python-headless
-  Downloading opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl.metadata (21 kB)
-Downloading pillow-13.0.0-cp312-cp312-win_amd64.whl (7.3 MB)
-   ---------------------------------------- 7.3/7.3 MB 3.6 MB/s  0:00:01
-Downloading numpy-2.5.5-cp312-cp312-win_amd64.whl (12.6 MB)
-   ---------------------------------------- 12.6/12.6 MB 4.9 MB/s  0:00:02
-Downloading pyarrow-26.0.1-cp312-cp312-win_amd64.whl (29.1 MB)
-   ---------------------------------------- 29.1/29.1 MB 7.8 MB/s  0:00:03
-Downloading opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl (47.8 MB)
-   ---------------------------------------- 47.8/47.8 MB 8.5 MB/s  0:00:05
-Installing collected packages: pyarrow, pillow, numpy, opencv-python-headless
-Successfully installed numpy-2.5.5 opencv-python-headless-5.1.0.95 pillow-13.0.0 pyarrow-26.0.1
+|    0   N/A  N/A           17184    C+G   ...Browser\Application\brave.exe      N/A      |
++-----------------------------------------------------------------------------------------+
+Installing PyTorch CUDA wheel (cu124, then cu121 if cu124 is unavailable)
+Requirement already satisfied: pip in .\.venv\Lib\site-packages (26.3)
+Looking in indexes: https://download.pytorch.org/whl/cu124
+Requirement already satisfied: torch in .\.venv\Lib\site-packages (2.6.0+cu124)
+Requirement already satisfied: filelock in .\.venv\Lib\site-packages (from torch) (4.2.4)
+Requirement already satisfied: typing-extensions>=4.10.0 in .\.venv\Lib\site-packages (from torch) (4.16.0)
+Requirement already satisfied: networkx in .\.venv\Lib\site-packages (from torch) (3.7)
+Requirement already satisfied: jinja2 in .\.venv\Lib\site-packages (from torch) (3.1.6)
+Requirement already satisfied: fsspec in .\.venv\Lib\site-packages (from torch) (2026.9.0)
+Requirement already satisfied: setuptools in .\.venv\Lib\site-packages (from torch) (78.1.0)
+Requirement already satisfied: sympy==1.13.1 in .\.venv\Lib\site-packages (from torch) (1.13.1)
+Requirement already satisfied: mpmath<1.4,>=1.1.0 in .\.venv\Lib\site-packages (from sympy==1.13.1->torch) (1.3.0)
+Requirement already satisfied: MarkupSafe>=2.0 in .\.venv\Lib\site-packages (from jinja2->torch) (3.0.3)
+Requirement already satisfied: pillow in .\.venv\Lib\site-packages (13.0.0)
+Requirement already satisfied: numpy in .\.venv\Lib\site-packages (2.5.5)
+Requirement already satisfied: pyarrow in .\.venv\Lib\site-packages (26.0.1)
+Requirement already satisfied: opencv-python-headless in .\.venv\Lib\site-packages (5.1.0.95)
 torch 2.6.0+cu124
 torch.version.cuda 12.4
 GPU: NVIDIA GeForce RTX 3050 Laptop GPU, 4.0 GB
 No finished stage-3 weights. This computer will download PrIMuS and train stage 3, then stage 4a.
 Log: [user]\InkNotes\checkpoints\logs\stage4-train.log
 Heartbeat: [user]\InkNotes\checkpoints\progress.json
-качаю primus
-I渀欀一漀琀攀猀 猀琀愀最攀 㐀愀Ⰰ 爀攀瀀漀 䌀㨀尀唀猀攀爀猀尀愀琀甀最愀尀䤀渀欀一漀琀攀猀ഀ਀䴀漀渀 一漀瘀 ㌀　 　㤀㨀㄀　㨀　㔀 ㈀　㈀㘀       ഀ਀⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ഀ਀簀 一嘀䤀䐀䤀䄀ⴀ匀䴀䤀 㘀㈀㄀⸀㐀　                 䬀䴀䐀 嘀攀爀猀椀漀渀㨀 㘀㈀㄀⸀㐀　        䌀唀䐀䄀 唀䴀䐀 嘀攀爀猀椀漀渀㨀 ㄀㌀⸀㔀     簀ഀ਀⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ഀ਀簀 䜀倀唀  一愀洀攀                  䐀爀椀瘀攀爀ⴀ䴀漀搀攀氀 簀 䈀甀猀ⴀ䤀搀          䐀椀猀瀀⸀䄀 簀 嘀漀氀愀琀椀氀攀 唀渀挀漀爀爀⸀ 䔀䌀䌀 簀ഀ਀簀 䘀愀渀  吀攀洀瀀   倀攀爀昀          倀眀爀㨀唀猀愀最攀⼀䌀愀瀀 簀           䴀攀洀漀爀礀ⴀ唀猀愀最攀 簀 䜀倀唀ⴀ唀琀椀氀  䌀漀洀瀀甀琀攀 䴀⸀ 簀ഀ਀簀                                         簀                        簀               䴀䤀䜀 䴀⸀ 簀ഀ਀簀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀⬀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀⬀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀簀ഀ਀簀   　  一嘀䤀䐀䤀䄀 䜀攀䘀漀爀挀攀 刀吀堀 ㌀　㔀　 ⸀⸀⸀  圀䐀䐀䴀  簀   　　　　　　　　㨀　㄀㨀　　⸀　 伀昀昀 簀                  一⼀䄀 簀ഀ਀簀 一⼀䄀   㐀㐀䌀    倀㠀              㠀圀 ⼀   㘀　圀 簀     ㈀㘀㌀䴀椀䈀 ⼀   㐀　㤀㘀䴀椀䈀 簀     ㈀㜀─      䐀攀昀愀甀氀琀 簀ഀ਀簀                                         簀                        簀                  一⼀䄀 簀ഀ਀⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ഀ਀ഀ਀⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ഀ਀簀 倀爀漀挀攀猀猀攀猀㨀                                                                              簀ഀ਀簀  䜀倀唀   䜀䤀   䌀䤀              倀䤀䐀   吀礀瀀攀   倀爀漀挀攀猀猀 渀愀洀攀                        䜀倀唀 䴀攀洀漀爀礀 簀ഀ਀簀        䤀䐀   䤀䐀                                                               唀猀愀最攀      簀ഀ਀簀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀㴀簀ഀ਀簀    　   一⼀䄀  一⼀䄀            ㌀㠀㄀㘀    䌀⬀䜀   ⸀⸀⸀䈀爀漀眀猀攀爀尀䄀瀀瀀氀椀挀愀琀椀漀渀尀戀爀愀瘀攀⸀攀砀攀      一⼀䄀      簀ഀ਀簀    　   一⼀䄀  一⼀䄀           ㄀㜀　㔀㈀    䌀⬀䜀   ⸀⸀⸀愀氀尀倀爀漀最爀愀洀猀尀挀甀爀猀漀爀尀䌀甀爀猀漀爀⸀攀砀攀      一⼀䄀      簀ഀ਀簀    　   一⼀䄀  一⼀䄀           ㄀㜀㄀㠀㐀    䌀⬀䜀   ⸀⸀⸀䈀爀漀眀猀攀爀尀䄀瀀瀀氀椀挀愀琀椀漀渀尀戀爀愀瘀攀⸀攀砀攀      一⼀䄀      簀ഀ਀⬀ⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀⴀ⬀ഀ਀䤀渀猀琀愀氀氀椀渀最 倀礀吀漀爀挀栀 䌀唀䐀䄀 眀栀攀攀氀 ⠀挀甀㄀㈀㐀Ⰰ 琀栀攀渀 挀甀㄀㈀㄀ 椀昀 挀甀㄀㈀㐀 椀猀 甀渀愀瘀愀椀氀愀戀氀攀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 瀀椀瀀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀㈀㘀⸀㌀⤀ഀ਀䰀漀漀欀椀渀最 椀渀 椀渀搀攀砀攀猀㨀 栀琀琀瀀猀㨀⼀⼀搀漀眀渀氀漀愀搀⸀瀀礀琀漀爀挀栀⸀漀爀最⼀眀栀氀⼀挀甀㄀㈀㐀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 琀漀爀挀栀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀㈀⸀㘀⸀　⬀挀甀㄀㈀㐀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 昀椀氀攀氀漀挀欀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 琀漀爀挀栀⤀ ⠀㐀⸀㈀⸀㐀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 琀礀瀀椀渀最ⴀ攀砀琀攀渀猀椀漀渀猀㸀㴀㐀⸀㄀　⸀　 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 琀漀爀挀栀⤀ ⠀㐀⸀㄀㘀⸀　⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 渀攀琀眀漀爀欀砀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 琀漀爀挀栀⤀ ⠀㌀⸀㜀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 樀椀渀樀愀㈀ 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 琀漀爀挀栀⤀ ⠀㌀⸀㄀⸀㘀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 昀猀猀瀀攀挀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 琀漀爀挀栀⤀ ⠀㈀　㈀㘀⸀㤀⸀　⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 猀攀琀甀瀀琀漀漀氀猀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 琀漀爀挀栀⤀ ⠀㜀㠀⸀㄀⸀　⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 猀礀洀瀀礀㴀㴀㄀⸀㄀㌀⸀㄀ 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 琀漀爀挀栀⤀ ⠀㄀⸀㄀㌀⸀㄀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 洀瀀洀愀琀栀㰀㄀⸀㐀Ⰰ㸀㴀㄀⸀㄀⸀　 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 猀礀洀瀀礀㴀㴀㄀⸀㄀㌀⸀㄀ⴀ㸀琀漀爀挀栀⤀ ⠀㄀⸀㌀⸀　⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 䴀愀爀欀甀瀀匀愀昀攀㸀㴀㈀⸀　 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀昀爀漀洀 樀椀渀樀愀㈀ⴀ㸀琀漀爀挀栀⤀ ⠀㌀⸀　⸀㌀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 瀀椀氀氀漀眀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀㄀㌀⸀　⸀　⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 渀甀洀瀀礀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀㈀⸀㔀⸀㔀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 瀀礀愀爀爀漀眀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀㈀㘀⸀　⸀㄀⤀ഀ਀刀攀焀甀椀爀攀洀攀渀琀 愀氀爀攀愀搀礀 猀愀琀椀猀昀椀攀搀㨀 漀瀀攀渀挀瘀ⴀ瀀礀琀栀漀渀ⴀ栀攀愀搀氀攀猀猀 椀渀 ⸀尀⸀瘀攀渀瘀尀䰀椀戀尀猀椀琀攀ⴀ瀀愀挀欀愀最攀猀 ⠀㔀⸀㄀⸀　⸀㤀㔀⤀ഀ਀琀漀爀挀栀 ㈀⸀㘀⸀　⬀挀甀㄀㈀㐀ഀ਀琀漀爀挀栀⸀瘀攀爀猀椀漀渀⸀挀甀搀愀 ㄀㈀⸀㐀ഀ਀䜀倀唀㨀 一嘀䤀䐀䤀䄀 䜀攀䘀漀爀挀攀 刀吀堀 ㌀　㔀　 䰀愀瀀琀漀瀀 䜀倀唀Ⰰ 㐀⸀　 䜀䈀ഀ਀一漀 昀椀渀椀猀栀攀搀 猀琀愀最攀ⴀ㌀ 眀攀椀最栀琀猀⸀ 吀栀椀猀 挀漀洀瀀甀琀攀爀 眀椀氀氀 搀漀眀渀氀漀愀搀 倀爀䤀䴀甀匀 愀渀搀 琀爀愀椀渀 猀琀愀最攀 ㌀Ⰰ 琀栀攀渀 猀琀愀最攀 㐀愀⸀ഀ਀䰀漀最㨀 䌀㨀尀唀猀攀爀猀尀愀琀甀最愀尀䤀渀欀一漀琀攀猀尀挀栀攀挀欀瀀漀椀渀琀猀尀氀漀最猀尀猀琀愀最攀㐀ⴀ琀爀愀椀渀⸀氀漀最ഀ਀䠀攀愀爀琀戀攀愀琀㨀 䌀㨀尀唀猀攀爀猀尀愀琀甀最愀尀䤀渀欀一漀琀攀猀尀挀栀攀挀欀瀀漀椀渀琀猀尀瀀爀漀最爀攀猀猀⸀樀猀漀渀ഀ਀䌀㘄㔄 㔀䄄䈄䰄 䌀㨀尀唀猀攀爀猀尀愀琀甀最愀尀䤀渀欀一漀琀攀猀尀搀愀琀愀尀爀愀眀尀瀀爀椀洀甀猀尀瀀爀椀洀甀猀⸀琀最稀ഀ਀⌀䄄䈄䀄㸄㤄䄄䈄㈄㸄㨄 一嘀䤀䐀䤀䄀 䜀攀䘀漀爀挀攀 刀吀堀 ㌀　㔀　 䰀愀瀀琀漀瀀 䜀倀唀 ⠀挀甀搀愀⤀Ⰰ 㼀〄䜄㨄〄 㠀ഀ਀䄀䈄〄㴄㸄㈄㨄 䌀䜄億㄄〄 㜀㠀㠀㐀　Ⰰ 㼀䀄㸄㈄㔄䀄㨄〄 㐀㌀㤀㠀Ⰰ 䈀㔄䄄䈄 㐀㐀㐀　Ⰰ 㜀㴄〄㨄㸄㈄ ㈀ 䄀㬄㸄㈄〄䀄㔄 㜀㔀㔀ഀ਀�
+уже есть [user]\InkNotes\data\raw\primus\primus.tgz
+Устройство: NVIDIA GeForce RTX 3050 Laptop GPU (cuda), пачка 8
+станов: учёба 78840, проверка 4398, тест 4440, знаков в словаре 755
+эпоха 1/25  loss 0.353  учёба SER 8.1% OMR-NED 5.8% (78839, пропуск 1)  проверка SER 2.2% OMR-NED 1.6% (4398, пропуск 0)
+эпоха 2/25  loss 0.078  учёба SER 1.9% OMR-NED 1.3% (78839, пропуск 1)  проверка SER 1.7% OMR-NED 1.2% (4398, пропуск 0)
 ```

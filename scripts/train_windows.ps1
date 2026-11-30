@@ -87,12 +87,16 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Ckpt "logs") | Out-Null
 $Stage4 = Join-Path $Ckpt "staff_crnn_stage4.pt"
 $Step = Join-Path $Ckpt "staff_crnn_stage4_step.pt"
 $Stage3 = Join-Path $Ckpt "staff_crnn.pt"
+$Stage3Started = Join-Path $Ckpt "stage3-started.json"
+$Stage3Done = Join-Path $Ckpt "stage3-done.json"
+$NeedStage3 = $false
 if ((Test-Path $Stage4) -or (Test-Path $Step)) {
     Write-Host "Resuming the latest stage-4a checkpoint in checkpoints\"
-} elseif (Test-Path $Stage3) {
-    Write-Host "Starting from checkpoints\staff_crnn.pt (stage-3 best validation weights; the file does not store an epoch index)."
+} elseif ((Test-Path $Stage3) -and -not (Test-Path $Stage3Started)) {
+    Write-Host "Starting stage 4a from checkpoints\staff_crnn.pt (best stage-3 validation weights; the file does not store an epoch index)."
 } else {
-    Fail "No weights found. Copy the stage-3 best file to checkpoints\staff_crnn.pt and run this script again. Stage-4a weights are not in git and are not downloaded from a GitHub release."
+    $NeedStage3 = $true
+    Write-Host "No finished stage-3 weights. This computer will download PrIMuS and train stage 3, then stage 4a."
 }
 
 $env:PYTHONUNBUFFERED = "1"
@@ -116,6 +120,15 @@ $env:INKNOTES_LOG = Join-Path $Ckpt "logs\stage4-train.log"
 
 Write-Host "Log: $($env:INKNOTES_LOG)"
 Write-Host "Heartbeat: $($env:INKNOTES_HEARTBEAT)"
+
+if ($NeedStage3) {
+    Set-Content -Path $Stage3Started -Value '{"phase":"stage3"}' -Encoding ascii
+    Run-Python @("staff_reader.py", "fetch", "--corpus", "primus")
+    Run-Python @("staff_reader.py", "train", "--full", "--epochs", "25", "--resume")
+    Set-Content -Path $Stage3Done -Value '{"phase":"stage3","epochs":25}' -Encoding ascii
+    Remove-Item $Stage3Started
+    Write-Host "Stage 3 finished. Weights: $Stage3"
+}
 
 Run-Python @("stage4_convert.py", "fetch-musicorpus")
 

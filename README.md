@@ -33,7 +33,7 @@ python staff_reader.py eval
 
 Первая строка обучения должна назвать видеокарту. Если там «процессор», сборка CUDA не встала. Архивы в git не коммитятся. Сама сеть этапа 3 по-прежнему отвечает токенами, а не файлом редактора.
 
-Этап 4а дообучает ту же сеть на открытых рукописях. Ноутбук `notebooks/stage4_colab_standalone.ipynb` сам качает данные в `/content` (не на Диск), берёт веса `staff_crnn.pt` из `MyDrive/InkNotes` и пишет туда только `staff_crnn_stage4.pt` и `metrics_stage4.json`. Рядом `score_exchange.py` переводит распознанные токены в MusicXML для Sibelius и обратно, а ещё в MIDI, MEI, kern, ABC, LilyPond и PDF.
+Этап 4а дообучает ту же сеть на открытых рукописях. На компьютере с NVIDIA это одна команда, без Colab и без Диска: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\train_windows.ps1`. Если `checkpoints\staff_crnn.pt` ещё нет, скрипт сначала полностью учит этап 3 на PrIMuS. Данные и веса остаются в `data\` и `checkpoints\`. Подробности — `docs/WINDOWS_TRAINING.md`. Рядом `score_exchange.py` переводит распознанные токены в MusicXML для Sibelius и обратно, а ещё в MIDI, MEI, kern, ABC, LilyPond и PDF.
 
 Сеть нарочно маленькая. Она слабее моделей из статей, зато весь путь — от штриха пера до ответа — помещается в несколько коротких файлов и запускается на обычном компьютере или в Google Colab.
 
@@ -63,7 +63,8 @@ python staff_reader.py eval
 | `stage4_convert.py` | Рукописи этапа 4а в токены стана, без утечки рукописи в тест |
 | `hand_synth.py` | Синтетические станы шести почерков |
 | `stage4_train.py` | Дообучение с весов этапа 3, новые токены дописываются в словарь |
-| `notebooks/stage4_colab_standalone.ipynb` | То же на T4: данные в `/content`, на Диске только веса и метрики |
+| `scripts/train_windows.ps1` | Этапы 3 и 4а на своём NVIDIA: данные и веса только на диске компьютера |
+| `docs/WINDOWS_TRAINING.md` | Команда запуска и куда пишутся логи |
 | `score_exchange.py` | Токены ↔ MusicXML, MIDI, MEI, kern, ABC, LilyPond, PDF |
 | `STRATEGY.md` | План: страница, потом чтение стана, выгрузка в Sibelius позже |
 | `docs/DATA_SOURCES.md` | Откуда брать данные по этапам и какие у них лицензии |

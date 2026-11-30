@@ -18,6 +18,7 @@ GrandStaff-LMX — CC BY-SA. Smashcima на стилях MUSCIMA++ наслед�
 import argparse
 import hashlib
 import json
+import os
 import random
 import tarfile
 from pathlib import Path
@@ -333,7 +334,11 @@ def train(full, epochs, batch_size, lr, resume=False):
     else:
         device_name = "процессор"
     if batch_size is None:
-        batch_size = 32 if device.type == "cuda" else 8
+        if device.type != "cuda":
+            batch_size = 8
+        else:
+            gb = torch.cuda.get_device_properties(0).total_memory / 1024**3
+            batch_size = 8 if gb < 6 else 32
     print(f"Устройство: {device_name} ({device}), пачка {batch_size}")
     if device.type != "cuda" and full:
         print("Полные 87 тысяч на процессоре не считаю: слишком долго. Уберите --full или запустите на NVIDIA.")
@@ -397,7 +402,11 @@ def evaluate(batch_size):
     model = StaffCRNN(len(blob["vocab"]) + 1).to(device)
     model.load_state_dict(blob["model"])
     if batch_size is None:
-        batch_size = 32 if device.type == "cuda" else 8
+        if device.type != "cuda":
+            batch_size = 8
+        else:
+            gb = torch.cuda.get_device_properties(0).total_memory / 1024**3
+            batch_size = 8 if gb < 6 else 32
     _, ser, ned, seen, skipped = run_epoch(model, index["test"], blob["vocab"], None, device, batch_size)
     print(f"отложенный тест, станов {seen}, пропущено слишком длинных {skipped}")
     print(f"SER {ser:.1%}  (доля правок, ниже лучше)")
@@ -423,7 +432,8 @@ def fetch(names):
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         print(f"качаю {name}")
-        subprocess.check_call(["curl", "-L", "--fail", "--retry", "3", "-o", str(dest), url])
+        curl = "curl.exe" if os.name == "nt" else "curl"
+        subprocess.check_call([curl, "-L", "--fail", "--retry", "3", "-o", str(dest), url])
         print(f"готово {dest}")
 
 

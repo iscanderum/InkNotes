@@ -1,6 +1,6 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 10:26:18 -05:00 (America/Toronto)
+- Updated: 2026-11-30 10:36:03 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
 - Epoch: 3 / 25 (in progress)
 - Step: about 9855 batches per epoch
@@ -12,7 +12,7 @@
 - Val OMR-NED: 1.2%
 - Seconds per step: 0.079 (latest finished epoch wall time, validation included, / train batches)
 - ETA: about 4 h 59 min for the remaining epochs at the latest epoch's pace
-- GPU: 50% , 167 MiB / 4096 MiB
+- GPU: 34% , 693 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
@@ -30,8 +30,6 @@ The log line has no timer. Times below are from the best-weight file: created wh
 ## Recent log
 
 ```
-|=========================================================================================|
-|    0   N/A  N/A            3816    C+G   ...Browser\Application\brave.exe      N/A      |
 |    0   N/A  N/A           17052    C+G   ...al\Programs\cursor\Cursor.exe      N/A      |
 |    0   N/A  N/A           17184    C+G   ...Browser\Application\brave.exe      N/A      |
 +-----------------------------------------------------------------------------------------+
@@ -60,4 +58,6 @@ Log: [user]\InkNotes\checkpoints\logs\stage4-train.log
 Heartbeat: [user]\InkNotes\checkpoints\progress.json
 уже есть [user]\InkNotes\data\raw\primus\primus.tgz
 Устройство: NVIDIA GeForce RTX 3050 Laptop GPU (cuda), пачка 8
+станов: учёба 78840, проверка 4398, тест 4440, знаков в словаре 755
+продолжаю с эпохи 3, проверка SER 1.7%
 ```

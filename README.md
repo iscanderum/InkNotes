@@ -13,6 +13,26 @@ python symbol_detector.py eval
 
 Писатели 41–50 в обучение не входят. Картинки и XML лежат в `data/` и в git не коммитятся: у MUSCIMA++ лицензия CC BY-NC-SA. Список источников — `docs/DATA_SOURCES.md`.
 
+Чтение целого стана (этап 3) — отдельная сеть. На процессоре она только пробуется. Полное обучение PrIMuS, Camera-PrIMuS, GrandStaff и OLiMPiC рассчитано на видеокарту NVIDIA или Colab, ноутбук `notebooks/staff_reader_colab.ipynb`.
+
+```bash
+python staff_reader.py fetch --corpus primus
+python staff_reader.py train
+python staff_reader.py eval
+```
+
+На Windows с NVIDIA сначала обычные библиотеки, потом сборка PyTorch с CUDA, и только затем полная учёба. Иначе `pip install -r requirements.txt` затрёт видеокарточную сборку.
+
+```bash
+pip install -r requirements.txt
+pip install torch --index-url https://download.pytorch.org/whl/cu124 --force-reinstall
+python staff_reader.py fetch --corpus all
+python staff_reader.py train --full --epochs 25
+python staff_reader.py eval
+```
+
+Первая строка обучения должна назвать видеокарту. Если там «процессор», сборка CUDA не встала. Архивы в git не коммитятся. MusicXML эта сеть не пишет.
+
 Сеть нарочно маленькая. Она слабее моделей из статей, зато весь путь — от штриха пера до ответа — помещается в несколько коротких файлов и запускается на обычном компьютере или в Google Colab.
 
 Сеть узнаёт **вид знака**, а не высоту звука. В подписях данных нет «до» или «ми»: высоту потом берут из положения ноты на стане, а не из формы головки.
@@ -36,6 +56,7 @@ python symbol_detector.py eval
 | `predict.py` | Ответ по одному PNG |
 | `page_detect.py` | Станы и знаки правилом по кускам чернил, без высоты |
 | `symbol_detector.py` | Обучаемый детектор знаков на целой странице MUSCIMA++ |
+| `staff_reader.py` | Чтение одного стана целиком (PrIMuS), метрики SER и OMR-NED |
 | `STRATEGY.md` | План: страница, потом чтение стана, выгрузка в Sibelius позже |
 | `docs/DATA_SOURCES.md` | Откуда брать данные по этапам и какие у них лицензии |
 | `notebooks/inknotes_colab.ipynb` | Те же шаги одной кнопкой в Colab |

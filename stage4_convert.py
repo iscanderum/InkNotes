@@ -14,6 +14,8 @@ import json
 import os
 import re
 import subprocess
+import tempfile
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -101,6 +103,22 @@ METER_RE = re.compile(r"^metersign\.(C/?)-")
 HERE = Path(__file__).resolve().parent
 SRC = Path(os.environ.get("INKNOTES_STAGE4_SRC", HERE / "data" / "raw" / "stage4"))
 OUT = Path(os.environ.get("INKNOTES_STAGE4_DATA", SRC / "prepared"))
+# LINDAT, musicorpus_v1.0.zip, sequence=2. Размер и sha256 сняты с этого файла.
+MUSICORPUS_URL = (
+    "https://lindat.mff.cuni.cz/repository/server/api/core/bitstreams/handle/"
+    "20.500.12800/1-6147/musicorpus_v1.0.zip?sequence=2&isAllowed=y"
+)
+MUSICORPUS_BYTES = 15_096_020_798
+MUSICORPUS_SHA256 = "fb511d2e3f57baaf91a67912131263fe6c047f3cffd260cd9a2f1d5d11881da1"
+# Hugging Face, debussy-omr-fullpage-lvl, одна страница — folio f3 Berceuse.
+FULLPAGE_URL = (
+    "https://huggingface.co/datasets/HugoSchtr/debussy-omr-fullpage-lvl/"
+    "resolve/main/data/test-00000-of-00001.parquet"
+)
+FULLPAGE_BYTES = 239_447_626
+FULLPAGE_SHA256 = "9593d9515470cc91d593380496bd1729fae4d1fe7e4af67616a8ba71d8a790fe"
+BERCEUSE_PAGE_SHA256 = "1a24f5f1a74cf66b4b18679f341a71fec48585f9bd75ada66ac3a21dd366a3ad"
+BERCEUSE_PARQUET_NAME = "12148_btv1b10076394j_f3"
 
 
 def local(tag):
@@ -1185,33 +1203,213 @@ def _assert_no_leak(rows):
         raise SystemExit(f"рукопись попала в две части: {leaked[:5]}")
 
 
-def _download(url, dest):
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    total = path.stat().st_size
+    seen = 0
+    mark = 512 * 1024 * 1024
+    with path.open("rb") as handle:
+        while True:
+            block = handle.read(8 * 1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+            seen += len(block)
+            if seen >= mark or seen == total:
+                print(f"  сумма {path.name}: {seen / total:.0%}", flush=True)
+                while mark <= seen:
+                    mark += 512 * 1024 * 1024
+    return digest.hexdigest()
+
+
+def _sidecar(path):
+    return path.with_name(path.name + ".sha256")
+
+
+def _note_progress(phase, detail):
+    heartbeat = os.environ.get("INKNOTES_HEARTBEAT")
+    if not heartbeat:
+        return
+    payload = {
+        "phase": phase,
+        "detail": detail,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "pid": os.getpid(),
+    }
+    dest = Path(heartbeat)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(dest)
+
+
+def _curl_bin():
+    return "curl.exe" if os.name == "nt" else "curl"
+
+
+def _range_supported(url):
+    """True only when the server answers a 16-byte range with 16 bytes.
+
+    LINDAT answers the MusiCorpus zip with HTTP 200 and the whole 14 GB file.
+    curl --max-filesize then exits 63 at once, and a resume must not append
+    that body onto a partial file.
+    """
+    probe = Path(tempfile.gettempdir()) / "inknotes-range-probe.bin"
+    if probe.is_file():
+        probe.unlink()
+    proc = subprocess.run(
+        [
+            _curl_bin(), "-L", "--max-filesize", "64", "--max-time", "25",
+            "-A", "InkNotes/stage4", "-r", "0-15", "-o", str(probe), url,
+        ],
+        capture_output=True,
+    )
+    size = probe.stat().st_size if probe.is_file() else 0
+    if probe.is_file():
+        probe.unlink()
+    return proc.returncode == 0 and size == 16
+
+
+def _accept_download(path, expected_size, expected_sha256):
+    if not path.is_file():
+        return False
+    size = path.stat().st_size
+    if expected_size is None:
+        return size > 1000
+    if size != expected_size:
+        print(f"{path.name}: размер {size}, ожидался {expected_size}", flush=True)
+        return False
+    if not expected_sha256:
+        return True
+    side = _sidecar(path)
+    if side.is_file() and side.read_text(encoding="utf-8").strip() == expected_sha256:
+        print(f"{path.name}: размер {size} и сохранённая сумма совпали", flush=True)
+        return True
+    print(f"считаю sha256 {path.name}", flush=True)
+    got = _sha256_file(path)
+    if got != expected_sha256:
+        print(f"{path.name}: sha256 {got}, ожидалась {expected_sha256}", flush=True)
+        return False
+    side.write_text(expected_sha256 + "\n", encoding="utf-8")
+    return True
+
+
+def _download(url, dest, expected_size=None, expected_sha256=None):
     dest = Path(dest)
-    if dest.is_file() and dest.stat().st_size > 1000:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if _accept_download(dest, expected_size, expected_sha256):
         print(f"уже есть {dest.name}", flush=True)
         return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.is_file():
+        dest.unlink()
     partial = dest.with_suffix(dest.suffix + ".part")
-    print(f"качаю {dest.name}", flush=True)
-    proc = subprocess.Popen(
-        ["curl", "-L", "--fail", "--retry", "4", "--retry-delay", "2", "-A", "InkNotes/stage4", "-o", str(partial), url],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    while True:
-        code = proc.poll()
-        size = partial.stat().st_size / 1e6 if partial.is_file() else 0
-        print(f"  {dest.name}: {size:.0f} МБ", flush=True)
-        if code is not None:
+    resume = False
+    if partial.is_file() and partial.stat().st_size > 0:
+        if _range_supported(url):
+            resume = True
+            print(
+                f"догружаю {dest.name} с {partial.stat().st_size / 1e6:.0f} МБ",
+                flush=True,
+            )
+        else:
+            print(
+                f"{dest.name}: сервер не отдаёт Range. "
+                f"Недокачанные {partial.stat().st_size / 1e6:.0f} МБ нельзя продолжить, качаю с начала.",
+                flush=True,
+            )
+            partial.unlink()
+    else:
+        print(f"качаю {dest.name}", flush=True)
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        cmd = [
+            _curl_bin(), "-L", "--fail", "--retry", "8", "--retry-delay", "2",
+            "-A", "InkNotes/stage4", "-o", str(partial),
+        ]
+        if resume:
+            cmd.extend(["-C", "-"])
+        cmd.append(url)
+        err_path = partial.with_suffix(partial.suffix + ".err")
+        err_handle = err_path.open("wb")
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err_handle)
+        last_size = -1
+        last_change = time.monotonic()
+        while True:
+            code = proc.poll()
+            size = partial.stat().st_size if partial.is_file() else 0
+            now = time.monotonic()
+            if size != last_size:
+                last_size = size
+                last_change = now
+                expected = f" / {expected_size / 1e6:.0f}" if expected_size else ""
+                print(f"  {dest.name}: {size / 1e6:.0f}{expected} МБ", flush=True)
+                _note_progress("download", f"{dest.name} {size}/{expected_size or '?'}")
+            elif code is None and now - last_change > 180:
+                proc.kill()
+                proc.wait()
+                print(f"{dest.name}: три минуты без новых байт, обрываю попытку {attempt}", flush=True)
+                code = -1
+                break
+            if code is not None:
+                break
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                continue
+        err_handle.close()
+        err = err_path.read_text(encoding="utf-8", errors="replace")[-500:] if err_path.is_file() else ""
+        if code == 0 and partial.is_file():
             break
-        try:
-            proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            continue
-    if proc.returncode:
-        raise SystemExit(f"скачивание {dest.name} оборвалось, код {proc.returncode}")
+        print(f"попытка {attempt}/{attempts} не удалась, код {code}. {err}", flush=True)
+        if attempt == attempts:
+            raise SystemExit(f"скачивание {dest.name} оборвалось, код {code}")
+        resume = partial.is_file() and partial.stat().st_size > 0 and _range_supported(url)
+        if not resume and partial.is_file():
+            partial.unlink()
     partial.replace(dest)
+    if not _accept_download(dest, expected_size, expected_sha256):
+        dest.unlink()
+        raise SystemExit(f"{dest.name} скачался, но размер или сумма не совпали")
     print(f"готово {dest.name}, {dest.stat().st_size / 1e6:.1f} МБ", flush=True)
+    return dest
+
+
+def fetch_musicorpus():
+    """Архив на локальный диск. На Диск Google он не пишется."""
+    archive = SRC / "musicorpus" / "musicorpus_v1.0.zip"
+    print(
+        f"MusiCorpus: жду {MUSICORPUS_BYTES} байт, sha256 {MUSICORPUS_SHA256}",
+        flush=True,
+    )
+    _download(MUSICORPUS_URL, archive, MUSICORPUS_BYTES, MUSICORPUS_SHA256)
+    return archive
+
+
+def extract_berceuse_page():
+    """Folio f3 из полного parquet Дебюсси. Байты совпадают с fullpage-0011.jpg."""
+    dest = SRC / "debussy" / "images" / "fullpage-0011.jpg"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == BERCEUSE_PAGE_SHA256:
+        print(f"страница Berceuse уже есть: {dest}", flush=True)
+        return dest
+    parquet = _download(
+        FULLPAGE_URL,
+        SRC / "debussy" / "fullpage.parquet",
+        FULLPAGE_BYTES,
+        FULLPAGE_SHA256,
+    )
+    import pyarrow.parquet as pq
+
+    table = pq.read_table(parquet, columns=["filename", "image"])
+    names = table.column("filename").to_pylist()
+    if BERCEUSE_PARQUET_NAME not in names:
+        raise SystemExit(f"в полном parquet нет {BERCEUSE_PARQUET_NAME}")
+    raw = table.column("image")[names.index(BERCEUSE_PARQUET_NAME)].as_py()["bytes"]
+    got = hashlib.sha256(raw).hexdigest()
+    if got != BERCEUSE_PAGE_SHA256:
+        raise SystemExit(f"folio f3: sha256 {got}, ожидалась {BERCEUSE_PAGE_SHA256}")
+    dest.write_bytes(raw)
+    print(f"folio f3 записан: {dest}, {len(raw)} байт", flush=True)
     return dest
 
 
@@ -1250,21 +1448,8 @@ def _maybe_fetch():
             debussy,
         )
     if os.environ.get("INKNOTES_MUSICORPUS") == "1":
-        archive = SRC / "musicorpus" / "musicorpus_v1.0.zip"
-        _download(
-            "https://lindat.mff.cuni.cz/repository/server/api/core/bitstreams/handle/"
-            "20.500.12800/1-6147/musicorpus_v1.0.zip?sequence=2&isAllowed=y",
-            archive,
-        )
-        marker = SRC / "musicorpus" / "unpacked"
-        if not marker.is_dir():
-            print("распаковываю MusiCorpus", flush=True)
-            with zipfile.ZipFile(archive) as zf:
-                names = zf.namelist()
-                for index, name in enumerate(names, start=1):
-                    zf.extract(name, marker)
-                    if index == len(names) or index % 500 == 0:
-                        print(f"  распаковано {index}/{len(names)}", flush=True)
+        # Конвертер читает станы прямо из zip. Полная распаковка 129 тысяч файлов не нужна.
+        fetch_musicorpus()
 
 
 def _staff_bands(image, count):
@@ -1547,7 +1732,7 @@ def _convert_musicorpus_zip(rows, zip_path):
 
 def _convert_musicorpus(rows):
     zip_path = SRC / "musicorpus" / "musicorpus_v1.0.zip"
-    if zip_path.is_file() and zip_path.stat().st_size > 1_000_000:
+    if zip_path.is_file() and zip_path.stat().st_size == MUSICORPUS_BYTES:
         _convert_musicorpus_zip(rows, zip_path)
         return
     print("MusiCorpus: архив на диск не скачан, в этой подготовке его нет", flush=True)
@@ -1601,11 +1786,13 @@ def main():
     command = sys.argv[1] if len(sys.argv) > 1 else "prepare"
     if command == "prepare":
         prepare()
+    elif command == "fetch-musicorpus":
+        fetch_musicorpus()
     elif command == "check":
         check_positions()
         print("позиции обратимы")
     else:
-        raise SystemExit("команда: prepare или check")
+        raise SystemExit("команда: prepare, fetch-musicorpus или check")
 
 
 if __name__ == "__main__":

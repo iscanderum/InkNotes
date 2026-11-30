@@ -1,18 +1,18 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 12:36:03 -05:00 (America/Toronto)
+- Updated: 2026-11-30 12:46:00 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
-- Epoch: 10 / 25 (in progress)
+- Epoch: 11 / 25 (in progress)
 - Step: about 9855 batches per epoch
-- Train loss: 0.032
+- Train loss: 0.031
 - Train SER: 0.9%
 - Train OMR-NED: 0.6%
 - Seen / skipped: 78839 seen, 1 skipped; val 4398 seen, 0 skipped
 - Val SER: 1.3%
 - Val OMR-NED: 0.9%
-- Seconds per step: 1.007 (latest finished epoch wall time, validation included, / train batches)
-- ETA: about 44 h 5 min for the remaining epochs at the latest epoch's pace
-- GPU: 45% , 677 MiB / 4096 MiB
+- Seconds per step: 1.071 (latest finished epoch wall time, validation included, / train batches)
+- ETA: about 43 h 58 min for the remaining epochs at the latest epoch's pace
+- GPU: 45% , 696 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
@@ -31,13 +31,13 @@ The log line has no timer. Times below are from the best-weight file: created wh
 | 6/25 | 0.039 | 1.1% | 0.7% | 78839 | 1 | 1.3% | 0.9% | 4398 | — | — |
 | 7/25 | 0.036 | 1.0% | 0.7% | 78839 | 1 | 1.4% | 0.9% | 4398 | — | — |
 | 8/25 | 0.033 | 0.9% | 0.6% | 78839 | 1 | 1.4% | 0.9% | 4398 | — | — |
-| 9/25 | 0.032 | 0.9% | 0.6% | 78839 | 1 | 1.3% | 0.9% | 4398 | 2026-11-30 12:35:29 | 2 h 45 min after the previous checkpoint |
+| 9/25 | 0.032 | 0.9% | 0.6% | 78839 | 1 | 1.3% | 0.9% | 4398 | — | — |
+| 10/25 | 0.031 | 0.9% | 0.6% | 78839 | 1 | 1.3% | 0.9% | 4398 | 2026-11-30 12:46:00 | 2 h 55 min after the previous checkpoint |
 
 
 ## Recent log
 
 ```
-Looking in indexes: https://download.pytorch.org/whl/cu124
 Requirement already satisfied: torch in .\.venv\Lib\site-packages (2.6.0+cu124)
 Requirement already satisfied: filelock in .\.venv\Lib\site-packages (from torch) (4.2.4)
 Requirement already satisfied: typing-extensions>=4.10.0 in .\.venv\Lib\site-packages (from torch) (4.16.0)
@@ -67,4 +67,5 @@ Heartbeat: [user]\InkNotes\checkpoints\progress.json
 эпоха 7/25  loss 0.036  учёба SER 1.0% OMR-NED 0.7% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 0.9% (4398, пропуск 0)
 эпоха 8/25  loss 0.033  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 0.9% (4398, пропуск 0)
 эпоха 9/25  loss 0.032  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.3% OMR-NED 0.9% (4398, пропуск 0)
+эпоха 10/25  loss 0.031  учёба SER 0.9% OMR-NED 0.6% (78839, пропуск 1)  проверка SER 1.3% OMR-NED 0.9% (4398, пропуск 0)
 ```

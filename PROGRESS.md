@@ -1,18 +1,18 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-11-30 12:06:03 -05:00 (America/Toronto)
+- Updated: 2026-11-30 12:14:50 -05:00 (America/Toronto)
 - Stage: 3 PrIMuS
-- Epoch: 7 / 25 (in progress)
+- Epoch: 8 / 25 (in progress)
 - Step: about 9855 batches per epoch
-- Train loss: 0.039
-- Train SER: 1.1%
+- Train loss: 0.036
+- Train SER: 1.0%
 - Train OMR-NED: 0.7%
 - Seen / skipped: 78839 seen, 1 skipped; val 4398 seen, 0 skipped
-- Val SER: 1.3%
+- Val SER: 1.4%
 - Val OMR-NED: 0.9%
 - Seconds per step: 0.818 (latest finished epoch wall time, validation included, / train batches)
-- ETA: about 42 h 31 min for the remaining epochs at the latest epoch's pace
-- GPU: 39% , 696 MiB / 4096 MiB
+- ETA: about 40 h 17 min for the remaining epochs at the latest epoch's pace
+- GPU: 47% , 661 MiB / 4096 MiB
 - Training process: running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
@@ -28,13 +28,13 @@ The log line has no timer. Times below are from the best-weight file: created wh
 | 3/25 | 0.059 | 1.5% | 1.0% | 78839 | 1 | 1.6% | 1.1% | 4398 | — | — |
 | 4/25 | 0.048 | 1.2% | 0.8% | 78839 | 1 | 1.5% | 1.0% | 4398 | — | — |
 | 5/25 | 0.041 | 1.1% | 0.7% | 78839 | 1 | 1.4% | 0.9% | 4398 | — | — |
-| 6/25 | 0.039 | 1.1% | 0.7% | 78839 | 1 | 1.3% | 0.9% | 4398 | 2026-11-30 12:04:24 | 2 h 14 min after the previous checkpoint |
+| 6/25 | 0.039 | 1.1% | 0.7% | 78839 | 1 | 1.3% | 0.9% | 4398 | — | — |
+| 7/25 | 0.036 | 1.0% | 0.7% | 78839 | 1 | 1.4% | 0.9% | 4398 | 2026-11-30 12:04:24 | 2 h 14 min after the previous checkpoint |
 
 
 ## Recent log
 
 ```
-+-----------------------------------------------------------------------------------------+
 Installing PyTorch CUDA wheel (cu124, then cu121 if cu124 is unavailable)
 Requirement already satisfied: pip in .\.venv\Lib\site-packages (26.3)
 Looking in indexes: https://download.pytorch.org/whl/cu124
@@ -64,4 +64,5 @@ Heartbeat: [user]\InkNotes\checkpoints\progress.json
 продолжаю с эпохи 5, проверка SER 1.5%
 эпоха 5/25  loss 0.041  учёба SER 1.1% OMR-NED 0.7% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 0.9% (4398, пропуск 0)
 эпоха 6/25  loss 0.039  учёба SER 1.1% OMR-NED 0.7% (78839, пропуск 1)  проверка SER 1.3% OMR-NED 0.9% (4398, пропуск 0)
+эпоха 7/25  loss 0.036  учёба SER 1.0% OMR-NED 0.7% (78839, пропуск 1)  проверка SER 1.4% OMR-NED 0.9% (4398, пропуск 0)
 ```

@@ -1,6 +1,6 @@
 ﻿# InkNotes training progress
 
-- Updated: 2026-12-05 18:51:03 -05:00 (America/Toronto)
+- Updated: 2026-12-05 19:06:03 -05:00 (America/Toronto)
 - Status: завершено
 - Stage: 4a MusiCorpus
 - Epoch: 12 / 12
@@ -13,7 +13,7 @@
 - Val OMR-NED: 78.3% (best, epoch 1)
 - Seconds per step: —
 - ETA: finished
-- GPU: 23% , 2046 MiB / 4096 MiB
+- GPU: 85% , 2047 MiB / 4096 MiB
 - Training process: not running
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.

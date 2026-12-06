@@ -1,10 +1,10 @@
 # InkNotes training progress
 
-- Updated: 2026-12-06 01:48:06 -05:00 (America/Toronto)
+- Updated: 2026-12-06 01:53:55 -05:00 (America/Toronto)
 - Status: running
 - Stage: smashcima
 - Epoch: 1
-- Step: эпоха 1 val SER 18.98% OMR-NED 10.9% n 1776
+- Step: тест эпохи 1 SER 17.06% против релиза 15.1%
 - Train loss: —
 - Train SER: —
 - Train OMR-NED: —

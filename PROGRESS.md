@@ -1,10 +1,10 @@
 # InkNotes training progress
 
-- Updated: 2026-12-06 01:48:02 -05:00 (America/Toronto)
+- Updated: 2026-12-06 01:48:06 -05:00 (America/Toronto)
 - Status: running
 - Stage: smashcima
-- Epoch: —
-- Step: учёба начата, замер памяти пройден
+- Epoch: 1
+- Step: эпоха 1 val SER 18.98% OMR-NED 10.9% n 1776
 - Train loss: —
 - Train SER: —
 - Train OMR-NED: —
@@ -20,4 +20,6 @@ This file is the only training output published from the laptop. Datasets, scans
 
 ## Completed epochs
 
-No completed epoch yet.
+| Epoch | Val SER | Val OMR-NED | n | skipped |
+| --- | --- | --- | --- | --- |
+| 1 | 18.98% | 10.9% | 1776 | 0 |

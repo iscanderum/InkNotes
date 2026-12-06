@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 from pathlib import Path
 
 import verovio
@@ -71,14 +72,15 @@ def main():
         image = Image.open(SRC / name)
         lmx = (SRC / name).with_suffix(".lmx").read_text(encoding="utf-8").strip()
         rendered = None
-        note = "HanNoReE v1.0.0"
+        caption = os.environ.get("INKNOTES_DEMO_CAPTION", "HanNoReE v1.0.0")
+        note = caption
         try:
             xml = lmx_to_musicxml(lmx)
             rendered = render_musicxml(xml)
             if rendered is None:
-                note = "HanNoReE v1.0.0, Verovio не открыл MusicXML"
+                note = caption + ", Verovio не открыл MusicXML"
         except LmxDecodingError:
-            note = "HanNoReE v1.0.0, LMX не собрался в MusicXML"
+            note = caption + ", LMX не собрался в MusicXML"
         rows.append(row_image(image, rendered, note))
     width = max(row.width for row in rows)
     height = sum(row.height for row in rows) + 16 * (len(rows) + 1)

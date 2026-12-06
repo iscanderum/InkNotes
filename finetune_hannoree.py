@@ -23,16 +23,20 @@ from hannoree.data import StaveOMRDataset, TokenVocabulary
 from hannoree.evaluate import evaluate_split, make_loader, to_device
 from hannoree.inference import load_checkpoint
 from hannoree.model import HanNoReEModel, model_arguments
+from inknotes_status import publish_status
 from open_eval import sequence_scores
 
 INIT = Path(r"D:\InkNotes-data\models\hannoree.pt")
 HAND_TRAIN = Path(r"D:\InkNotes-data\train\musicorpus\samples.train.pickle")
 HAND_VAL = Path(r"D:\InkNotes-data\train\musicorpus\samples.validation.pickle")
 PRINT_TRAIN = Path(r"D:\InkNotes-data\train\print-replay\samples.train.pickle")
+SMASH_TRAIN = Path(r"D:\InkNotes-data\train\smashcima\samples.train.pickle")
+BASE_TEST_SER = 0.1512884024776572
 PRINT_ROOT = Path(r"D:\InkNotes-data\eval\olimpic-1.0-scanned")
 TEST_ROOT = Path(r"D:\InkNotes-data\eval\musicorpus-test")
-OUT = Path(r"D:\InkNotes-data\train\hannoree-ft")
-LOG = Path(r"D:\InkNotes-data\logs\hannoree-ft-epochs.jsonl")
+OUT = Path(r"D:\InkNotes-data\train\hannoree-smash")
+LOG = Path(r"D:\InkNotes-data\logs\hannoree-smash-epochs.jsonl")
+RUN_LOG = Path(r"D:\InkNotes-data\logs\hannoree-smash.log")
 
 EPOCHS = 6
 PATIENCE = 2
@@ -45,6 +49,23 @@ WARMUP_STEPS = 200
 
 def note(message: str) -> None:
     print(message, flush=True)
+    RUN_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with RUN_LOG.open("a", encoding="utf-8") as handle:
+        handle.write(message + "\n")
+
+
+def publish(step: str, epochs: list, state: str = "running", process: str = "running") -> None:
+    publish_status(
+        {
+            "stage": "smashcima",
+            "status": state,
+            "epoch": epochs[-1]["epoch"] if epochs else "—",
+            "step": step,
+            "process": process,
+            "note": "Старт с релиза hannoree.pt. Эпоха 1 на тесте MusiCorpus: если SER не ниже 15.1%, учёба останавливается.",
+            "epochs": epochs,
+        }
+    )
 
 
 def load_samples(path: Path) -> list:
@@ -140,21 +161,41 @@ def save_weights(path: Path, model, blob, record: dict):
     )
 
 
-def main():
-    for path in (HAND_TRAIN, HAND_VAL, PRINT_TRAIN):
+def guard_paths() -> None:
+    for path in (HAND_TRAIN, HAND_VAL, PRINT_TRAIN, SMASH_TRAIN, INIT):
         if not path.is_file():
             raise SystemExit(f"нет учебного файла {path}")
-    if "philharmonic" in str(HAND_TRAIN).lower():
-        raise SystemExit("учебный путь указывает на филармонию")
+        text = str(path).lower()
+        if "philharmonic" in text or "heldout" in text or "musicorpus-test" in text:
+            raise SystemExit(f"учебный путь запрещён {path}")
+
+
+def epoch_row(epoch: int, val: dict) -> dict:
+    return {
+        "epoch": epoch,
+        "val_ser": f"{val['ser_percent']:.2f}%",
+        "val_ned": f"{val['omr_ned']:.1%}",
+        "n": val["n"],
+        "skipped": val["skipped"],
+    }
+
+
+def main():
+    guard_paths()
     device = torch.device("cuda")
     blob = load_checkpoint(INIT)
     vocab = TokenVocabulary.from_dict(blob["vocab"])
     hand = load_samples(HAND_TRAIN)
     printed = load_samples(PRINT_TRAIN)
+    smash = load_samples(SMASH_TRAIN)
     val_samples = load_samples(HAND_VAL)
-    note(f"учёба рукопись {len(hand)} печать {len(printed)} проверка {len(val_samples)}")
+    note(
+        f"учёба рукопись {len(hand)} синтетика {len(smash)} печать {len(printed)} "
+        f"проверка {len(val_samples)}"
+    )
     train_ds = StaveOMRDataset(
-        {"hand": hand, "print": printed}, vocab, stave_height=96, stave_width=1024, augment="h:8,rotate:1,v:4"
+        {"hand": hand, "smash": smash, "print": printed},
+        vocab, stave_height=96, stave_width=1024, augment="h:8,rotate:1,v:4",
     )
     val_ds = StaveOMRDataset({"hand": val_samples}, vocab, stave_height=96, stave_width=1024)
     train_loader = make_loader(train_ds, BATCH, 0, shuffle=True)
@@ -213,7 +254,10 @@ def main():
     best_ser = None
     stall = 0
     done_steps = 0
+    epoch_rows = []
+    cached_test = None
     LOG.parent.mkdir(parents=True, exist_ok=True)
+    publish("учёба начата, замер памяти пройден", epoch_rows)
     for epoch in range(1, EPOCHS + 1):
         try:
             loss, took, steps = run_epoch(
@@ -224,6 +268,7 @@ def main():
         except RuntimeError as exc:
             note(f"эпоха {epoch} упала: {exc.__class__.__name__}: {exc}")
             note(traceback.format_exc())
+            publish(f"эпоха {epoch} упала: {exc.__class__.__name__}", epoch_rows, "failed", str(exc))
             raise
         record = {
             "epoch": epoch,
@@ -264,24 +309,39 @@ def main():
         save_weights(OUT / "latest.pt", model, blob, record)
         with LOG.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        epoch_rows.append(epoch_row(epoch, val))
+        publish(
+            f"эпоха {epoch} val SER {val['ser_percent']:.2f}% OMR-NED {val['omr_ned']:.1%} n {val['n']}",
+            epoch_rows,
+        )
+        if epoch == 1:
+            cached_test = score_musicorpus_test(model, vocab, device)
+            (OUT / "epoch1-musicorpus-test.json").write_text(
+                json.dumps(cached_test, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            note(
+                f"тест после эпохи 1 SER {cached_test['ser_percent']:.2f}% "
+                f"OMR-NED {cached_test['omr_ned']:.1%} n {cached_test['n']} пропуск {cached_test['skipped']} "
+                f"релиз {BASE_TEST_SER:.1%}"
+            )
+            publish(
+                f"тест эпохи 1 SER {cached_test['ser_percent']:.2f}% против релиза {BASE_TEST_SER:.1%}",
+                epoch_rows,
+            )
+            if cached_test["ser"] >= BASE_TEST_SER:
+                note("синтетика не улучшила тест MusiCorpus, учёбу останавливаю")
+                publish("синтетика не улучшила официальный тест, остановка", epoch_rows, "done", "завершено")
+                final_report(vocab, cached_test)
+                return
         if stall >= PATIENCE:
             note(f"остановка: проверка не улучшалась {PATIENCE} эпохи")
             break
     note("учёба закончена")
-    final_report(vocab)
+    publish("учёба закончена, считаю итоговые тесты", epoch_rows)
+    final_report(vocab, None)
 
 
-def final_report(vocab: TokenVocabulary):
-    """Score the untouched test sets with the best checkpoint and refresh the demo."""
-    weights = OUT / "best.pt"
-    if not weights.is_file():
-        note("лучшего чекпоинта нет, отчёт по тестам пропущен")
-        return
-    device = torch.device("cuda")
-    saved = torch.load(weights, map_location="cpu", weights_only=False)
-    model = build_model({"model": saved["model"], "config": saved["config"], "vocab": saved["vocab"]}, device, False)
-    model.load_state_dict(saved["model"])
-    model.backbone.set_trainable(False)
+def score_musicorpus_test(model, vocab, device) -> dict:
     from eval_hannoree_lmx import gold_from_musicxml
     from zeus.data.zeus_dataset import ZeusDatasetSample
 
@@ -293,15 +353,51 @@ def final_report(vocab: TokenVocabulary):
             skipped += 1
             continue
         test_samples.append(ZeusDatasetSample(image.stem, image.read_bytes(), text))
-    test_loader = make_loader(StaveOMRDataset({"hand": test_samples}, vocab, stave_height=96, stave_width=1024), 2, 0, False)
-    music = score_loader(model, test_loader, vocab, device)
+    loader = make_loader(
+        StaveOMRDataset({"hand": test_samples}, vocab, stave_height=96, stave_width=1024),
+        2, 0, False,
+    )
+    music = score_loader(model, loader, vocab, device)
     music["skipped"] = skipped
+    return music
+
+
+def final_report(vocab: TokenVocabulary, cached_test: dict | None):
+    """Score the untouched test sets with the best checkpoint and refresh the demo."""
+    weights = OUT / "best.pt"
+    if not weights.is_file():
+        weights = OUT / "latest.pt"
+    if not weights.is_file():
+        note("чекпоинта нет, отчёт по тестам пропущен")
+        publish("чекпоинта нет", [], "done", "завершено")
+        return
+    device = torch.device("cuda")
+    saved = torch.load(weights, map_location="cpu", weights_only=False)
+    model = build_model({"model": saved["model"], "config": saved["config"], "vocab": saved["vocab"]}, device, False)
+    model.load_state_dict(saved["model"])
+    model.backbone.set_trainable(False)
+    record_epoch = (saved.get("record") or {}).get("epoch")
+    if cached_test is not None and record_epoch == 1:
+        music = cached_test
+    else:
+        music = score_musicorpus_test(model, vocab, device)
     printed = score_loader(model, make_loader(printed_dataset(vocab), 2, 0, False), vocab, device)
-    report = {"musicorpus_test": music, "olimpic_scanned_test": printed}
+    better = music["ser"] < BASE_TEST_SER
+    baseline_print = None
+    baseline_path = OUT / "baseline-print.json"
+    if baseline_path.is_file():
+        baseline_print = json.loads(baseline_path.read_text(encoding="utf-8")).get("ser")
+    report = {
+        "musicorpus_test": music,
+        "olimpic_scanned_test": printed,
+        "baseline_musicorpus_ser": BASE_TEST_SER,
+        "baseline_print_ser": baseline_print,
+        "improved_on_musicorpus_test": better,
+    }
     (OUT / "final.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     note(
         f"тест рукопись SER {music['ser_percent']:.2f}% OMR-NED {music['omr_ned']:.1%} "
-        f"n {music['n']} пропуск {skipped}"
+        f"n {music['n']} пропуск {music['skipped']}"
     )
     note(
         f"тест печать SER {printed['ser_percent']:.2f}% OMR-NED {printed['omr_ned']:.1%} "
@@ -318,11 +414,37 @@ def final_report(vocab: TokenVocabulary):
         ids = model.generate(batch.to(device), widths)
         for path, row in zip(paths, ids.cpu().tolist()):
             path.with_suffix(".lmx").write_text(vocab.decode_prediction(row) + "\n", encoding="utf-8")
+        import os
         import subprocess
+        os.environ["INKNOTES_DEMO_CAPTION"] = f"HanNoReE Smashcima, эпоха {record_epoch}"
         subprocess.run(
             [r"D:\InkNotes-data\venv-zeus\Scripts\python.exe", "-u", r"C:\Users\atuga\InkNotes\make_philharmonic_demo.py"],
             check=False,
+            creationflags=0x08000000,
         )
+    rows = []
+    if LOG.is_file():
+        for line in LOG.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            rows.append(
+                {
+                    "epoch": row["epoch"],
+                    "val_ser": f"{row['val_ser_percent']:.2f}%",
+                    "val_ned": f"{row['val_omr_ned']:.1%}",
+                    "n": row["val_n"],
+                    "skipped": row["val_skipped"],
+                }
+            )
+    verdict = "лучше релиза" if better else "не лучше релиза"
+    publish(
+        f"MusiCorpus test SER {music['ser_percent']:.2f}% ({verdict} 15.13%), "
+        f"OLiMPiC scanned SER {printed['ser_percent']:.2f}%",
+        rows,
+        "done",
+        "завершено",
+    )
 
 
 def printed_dataset(vocab: TokenVocabulary) -> StaveOMRDataset:
@@ -353,4 +475,9 @@ class ZeusSample:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        note(traceback.format_exc())
+        publish(f"учёба упала: {exc.__class__.__name__}", [], "failed", str(exc))
+        raise

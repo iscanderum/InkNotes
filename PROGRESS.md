@@ -1,10 +1,10 @@
 # InkNotes training progress
 
-- Updated: 2026-12-05 22:07:35 -05:00 (America/Toronto)
+- Updated: 2026-12-05 22:27:38 -05:00 (America/Toronto)
 - Status: running
 - Stage: smashcima-gen
 - Epoch: —
-- Step: сгенерировано 410 / 1600, писарей 40, MusiCorpus 391, OLiMPiC 19
+- Step: сгенерировано 585 / 1600, писарей 40, MusiCorpus 552, OLiMPiC 33
 - Train loss: —
 - Train SER: —
 - Train OMR-NED: —

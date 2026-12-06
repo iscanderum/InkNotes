@@ -1,6 +1,6 @@
 # InkNotes training progress
 
-- Updated: 2026-12-06 02:00:16 -05:00 (America/Toronto)
+- Updated: 2026-12-06 02:08:05 -05:00 (America/Toronto)
 - Status: done
 - Stage: smashcima
 - Epoch: 1
@@ -13,7 +13,7 @@
 - Val OMR-NED: —
 - Seconds per step: —
 - ETA: Старт с релиза hannoree.pt. Эпоха 1 на тесте MusiCorpus: если SER не ниже 15.1%, учёба останавливается.
-- GPU: 0% , 2039 MiB / 4096 MiB
+- GPU: 0% , 155 MiB / 4096 MiB
 - Training process: завершено
 
 This file is the only training output published from the laptop. Datasets, scans, checkpoints, and weights stay on the machine.
